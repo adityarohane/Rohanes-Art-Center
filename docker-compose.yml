@@ -1,0 +1,21 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: rohanes-art-center
+    restart: always
+    environment:
+      - PORT=3000
+      - HOST=0.0.0.0
+      - CLUSTER=true
+      - ADMIN_EMAIL=${ADMIN_EMAIL:?Set ADMIN_EMAIL in .env before starting}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env before starting}
+    ports:
+      - "3000:3000"
+    volumes:
+      - rohanes_data:/app/data
+
+volumes:
+  rohanes_data:
+    name: rohanes_art_center_data
