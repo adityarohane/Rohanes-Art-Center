@@ -405,6 +405,81 @@ body {
   }
 }
 
+/* Extra-compact footer treatment. */
+footer {
+  padding-top: 35px;
+  padding-bottom: 12px;
+  gap: 28px 35px;
+}
+
+.footer-brand .brand-mark {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+}
+
+.footer-brand .brand-copy b {
+  font-size: 18px;
+}
+
+.footer-brand .brand-copy em {
+  padding-top: 3px;
+  font-size: 11px;
+}
+
+.footer-intro > p {
+  margin-top: 12px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.footer-col > p {
+  margin-bottom: 9px;
+}
+
+.footer-col address,
+.footer-col a {
+  margin-bottom: 6px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.footer-base {
+  padding-top: 12px;
+  font-size: 11px;
+}
+
+@media (max-width: 780px) {
+  footer {
+    padding: 28px 16px 12px;
+    gap: 16px;
+  }
+
+  .footer-brand .brand-mark {
+    width: 40px;
+    height: 40px;
+    border-radius: 9px;
+  }
+
+  .footer-brand .brand-copy b {
+    font-size: 16px;
+  }
+
+  .footer-intro > p {
+    margin-top: 10px;
+    font-size: 14px;
+  }
+
+  .footer-col address,
+  .footer-col a {
+    font-size: 13px;
+  }
+
+  .footer-base {
+    padding-top: 10px;
+  }
+}
+
 /* Avoid leaving a full viewport of empty space above the footer on account pages. */
 .dashboard {
   min-height: auto;
