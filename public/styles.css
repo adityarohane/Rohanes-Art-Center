@@ -478,6 +478,15 @@ footer {
   .footer-base {
     padding-top: 10px;
   }
+
+  .dashboard-header {
+    display: none;
+  }
+
+  .dashboard-main {
+    padding-top: 18px;
+    padding-bottom: 28px;
+  }
 }
 
 /* Avoid leaving a full viewport of empty space above the footer on account pages. */
