@@ -114,3 +114,197 @@ footer { padding: 100px max(30px, calc((100vw - 1500px) / 2)) 26px; display: gri
 .badge-status-pending { background: #f5e2ad; color: #6b551d; }
 .badge-status-rejected { background: #f9cbc7; color: #7a2117; }
 
+/* ── Mobile layout safeguards ───────────────────────────── */
+html,
+body {
+  overflow-x: hidden;
+}
+
+@media (max-width: 780px) {
+  .site-header {
+    min-width: 0;
+  }
+
+  .brand {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .brand-copy {
+    min-width: 0;
+  }
+
+  .brand-copy b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .header-actions {
+    flex: 0 0 auto;
+    gap: 6px;
+  }
+
+  .primary-nav {
+    z-index: 3;
+  }
+
+  .hero-copy,
+  .hero-art {
+    min-width: 0;
+  }
+
+  .hero-art-frame {
+    min-height: 330px;
+  }
+
+  .hero-art-frame img {
+    min-height: 309px;
+  }
+
+  .footer-base {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .account-profile-copy {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 520px) {
+  .whatsapp-header {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .site-header {
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .brand {
+    gap: 6px;
+  }
+
+  .brand-mark {
+    width: 42px;
+    height: 42px;
+    border-radius: 9px;
+  }
+
+  .brand-copy em {
+    display: none;
+  }
+
+  .brand-copy b {
+    font-size: 16px;
+  }
+
+  .cart-header-btn,
+  .menu-button {
+    width: 42px;
+    height: 42px;
+  }
+
+  .account-button {
+    width: 42px;
+    min-height: 42px;
+    padding: 0;
+    font-size: 0;
+  }
+
+  .account-button::before {
+    content: '◎';
+    font-size: 22px;
+    line-height: 1;
+  }
+
+  .hero-actions .button {
+    width: 100%;
+  }
+
+  .hero-art-frame {
+    min-height: 300px;
+  }
+
+  .hero-art-frame img {
+    min-height: 279px;
+  }
+
+  .account-profile-card {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .account-avatar {
+    width: 46px;
+    height: 46px;
+    border-radius: 14px;
+    font-size: 18px;
+  }
+
+  .account-signout {
+    font-size: 10px;
+  }
+
+  .account-card-heading .button {
+    width: 100%;
+  }
+}
+
+@media (max-width: 360px) {
+  .site-header {
+    padding: 0 10px;
+  }
+
+  .brand-mark {
+    width: 40px;
+    height: 40px;
+  }
+
+  .brand-copy b {
+    font-size: 15px;
+  }
+
+  .cart-header-btn,
+  .menu-button,
+  .account-button {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+  }
+
+  .header-actions {
+    gap: 5px;
+  }
+
+  .hero {
+    padding-top: 44px;
+  }
+
+  .hero h1 {
+    font-size: 54px;
+  }
+
+  .hero-contact {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .account-stat-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .account-stat-card:last-child {
+    grid-column: auto;
+  }
+
+  .dashboard-main {
+    width: calc(100% - 28px);
+  }
+}
+
