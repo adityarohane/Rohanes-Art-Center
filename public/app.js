@@ -523,7 +523,7 @@ async function renderDashboard() {
     openAuth();
     return;
   }
-  site.hidden = true; dashboard.hidden = false;
+  site.hidden = true; dashboard.hidden = false; $('.site-header').hidden = true;
   $('footer').hidden = state.user.role === 'admin';
   $('.dashboard-welcome').textContent = `Hello, ${state.user.name.split(' ')[0]}`;
   const main = $('.dashboard-main');
@@ -662,6 +662,7 @@ function ordersTableMarkup(orders) {
 }
 
 function leaveDashboard() {
+  $('.site-header').hidden = false;
   window.location.href = '/';
   $('#dashboard').hidden = true; $('#site-content').hidden = false; $('footer').hidden = false;
   window.scrollTo({ top: 0, behavior: 'smooth' });
