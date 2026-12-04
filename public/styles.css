@@ -122,11 +122,6 @@ body {
 
 @media (max-width: 780px) {
   .site-header {
-    position: relative;
-    top: auto;
-  }
-
-  .site-header {
     min-width: 0;
   }
 
