@@ -352,8 +352,9 @@ async function startOAuth(provider) {
 function userLabel() {
   const button = $('.account-button');
   if (!button) return;
-  if (!state.user) { button.textContent = 'Sign in'; button.setAttribute('aria-label', 'Sign in'); return; }
-  button.textContent = state.user.role === 'admin' ? 'Studio dashboard' : 'My account';
+  const label = $('.account-label', button);
+  if (label) label.textContent = 'Profile';
+  if (!state.user) { button.setAttribute('aria-label', 'Profile'); return; }
   button.setAttribute('aria-label', state.user.role === 'admin' ? 'Open studio dashboard' : 'Open my account');
 }
 

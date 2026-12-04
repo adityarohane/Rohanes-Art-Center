@@ -38,8 +38,10 @@ body.cart-open, body.modal-open { overflow: hidden; }
 .whatsapp-header { min-height: 51px; padding: 0 25px; display: inline-flex; align-items: center; gap: 10px; border-radius: 99px; background: var(--coral); color: white; font-size: 16px; font-weight: 800; transition: background .2s, transform .2s; }
 .whatsapp-header:hover { background: var(--coral-dark); transform: translateY(-1px); }
 .whatsapp-header span { font-size: 22px; transform: rotate(-35deg); }
-.account-button { min-height: 48px; padding: 0 17px; border: 1px solid var(--navy); border-radius: 99px; background: transparent; color: var(--navy); font-size: 13px; font-weight: 800; transition: background .2s, color .2s, transform .2s; }
+.account-button { min-height: 48px; padding: 0 17px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--navy); border-radius: 99px; background: transparent; color: var(--navy); font-size: 13px; font-weight: 800; transition: background .2s, color .2s, transform .2s; }
 .account-button:hover { background: var(--navy); color: white; transform: translateY(-1px); }
+.account-icon { width: 17px; height: 17px; flex: 0 0 auto; }
+.account-label { display: inline; }
 @media (max-width: 1100px) { .account-button { padding: 0 13px; font-size: 12px; } }
 @media (max-width: 780px) { .account-button { min-height: 42px; padding: 0 11px; font-size: 11px; } }
 .cart-header-btn { position: relative; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--navy); transition: background .2s, border-color .2s, transform .2s; }
@@ -225,14 +227,12 @@ body {
   }
 
   .account-button {
-    width: 42px;
+    width: auto;
+    min-width: 42px;
     min-height: 42px;
-    padding: 0;
-    font-size: 0;
-  }
-
-  .account-button::before {
-    content: none;
+    padding: 0 10px;
+    gap: 6px;
+    font-size: 11px;
   }
 
   .account-button {
@@ -326,7 +326,13 @@ body {
     width: auto;
     min-width: 40px;
     padding: 0 8px;
+    gap: 5px;
     font-size: 10px;
+  }
+
+  .account-icon {
+    width: 15px;
+    height: 15px;
   }
 
   .dashboard-main {
