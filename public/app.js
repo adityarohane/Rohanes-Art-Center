@@ -526,7 +526,6 @@ async function renderDashboard() {
   }
   site.hidden = true; dashboard.hidden = false; $('.site-header').hidden = true;
   $('footer').hidden = state.user.role === 'admin';
-  $('.dashboard-welcome').textContent = `Hello, ${state.user.name.split(' ')[0]}`;
   const main = $('.dashboard-main');
   if (state.user.role === 'admin') {
     let enquiries = [], orders = [], pendingArtists = [], auditLogs = [], allUsers = [];
@@ -805,7 +804,6 @@ function bindEvents() {
     if (applyStatus) { changeUserStatus(applyStatus.dataset.applyStatus); return; }
 
     if (event.target.closest('[data-account-action="signout"]')) { signOut(); return; }
-    if (event.target.closest('.dashboard-exit')) { leaveDashboard(); return; }
     if (event.target.closest('.cart-checkout')) { checkout(); return; }
   });
 
