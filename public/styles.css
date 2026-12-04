@@ -121,8 +121,30 @@ body {
 }
 
 @media (max-width: 780px) {
+  html {
+    scroll-padding-top: 76px;
+  }
+
   .site-header {
     min-width: 0;
+    position: fixed;
+    top: 0;
+    right: 0;
+    left: 0;
+    width: 100%;
+  }
+
+  #site-content {
+    padding-top: 76px;
+  }
+
+  .portfolio,
+  .shop {
+    padding-top: 30px;
+  }
+
+  .contact {
+    padding-top: 0;
   }
 
   .brand {
