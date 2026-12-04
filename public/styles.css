@@ -494,3 +494,53 @@ footer {
   min-height: auto;
 }
 
+@media (max-width: 780px) {
+  footer {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 16px 12px 8px;
+    gap: 10px 12px;
+  }
+
+  .footer-intro {
+    grid-column: 1 / -1;
+  }
+
+  .footer-brand .brand-mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 7px;
+  }
+
+  .footer-brand .brand-copy b {
+    font-size: 14px;
+  }
+
+  .footer-brand .brand-copy em {
+    display: none;
+  }
+
+  .footer-intro > p {
+    margin-top: 7px;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .footer-col > p {
+    margin-bottom: 5px;
+    font-size: 10px;
+    letter-spacing: .1em;
+  }
+
+  .footer-col address,
+  .footer-col a {
+    margin-bottom: 4px;
+    font-size: 11px;
+    line-height: 1.3;
+  }
+
+  .footer-base {
+    padding-top: 8px;
+    font-size: 9px;
+  }
+}
+
