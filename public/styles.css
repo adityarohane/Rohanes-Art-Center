@@ -87,6 +87,47 @@ h1, h2, h3 { color: #17191d; font-family: var(--display); letter-spacing: -.055e
 
 footer { padding: 100px max(30px, calc((100vw - 1500px) / 2)) 26px; display: grid; grid-template-columns: 1.5fr .72fr .62fr; gap: 90px 75px; background: var(--navy); color: #f7f2eb; }.footer-brand .brand-copy b { color: #fffaf1; }.footer-brand .brand-copy em { color: var(--yellow); }.footer-intro > p { max-width: 530px; margin: 36px 0 0; color: #d8d7d2; font-size: 18px; line-height: 1.72; }.footer-col > p { margin-bottom: 22px; color: var(--yellow); font-size: 13px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; }.footer-col address, .footer-col a { display: block; margin-bottom: 13px; color: #faf6ef; font-size: 16px; font-style: normal; line-height: 1.65; }.footer-base { grid-column: 1 / -1; padding-top: 26px; display: flex; justify-content: space-between; border-top: 1px solid rgba(255,255,255,.13); color: #b6bac4; font-size: 13px; }.footer-admin { border: 0; padding: 0; background: transparent; color: #b6bac4; font-size: 13px; }.footer-admin:hover { color: white; }
 
+/* Compact footer spacing and linked studio location. */
+footer {
+  padding-top: 60px;
+  padding-bottom: 18px;
+  gap: 45px 50px;
+}
+
+.footer-intro > p {
+  margin-top: 20px;
+}
+
+.footer-col > p {
+  margin-bottom: 14px;
+}
+
+.footer-col address,
+.footer-col a {
+  margin-bottom: 9px;
+}
+
+.footer-col address .location-link {
+  margin-bottom: 0;
+}
+
+.location-link {
+  color: inherit;
+  transition: color .2s;
+}
+
+.location-link:hover {
+  color: var(--yellow);
+}
+
+.address-card .location-link {
+  color: inherit;
+}
+
+.address-card .location-link:hover {
+  color: var(--coral);
+}
+
 .overlay { position: fixed; z-index: 30; inset: 0; background: rgba(8,14,27,.49); opacity: 0; pointer-events: none; transition: opacity .2s; }.overlay.visible { opacity: 1; pointer-events: auto; }.cart-drawer { position: fixed; z-index: 31; right: 0; top: 0; width: min(440px, 100%); height: 100dvh; padding: 32px; display: flex; flex-direction: column; background: var(--cream); box-shadow: -13px 0 45px rgba(0,0,0,.18); transform: translateX(105%); transition: transform .25s; }.cart-drawer.open { transform: translateX(0); }.drawer-heading { display: flex; justify-content: space-between; align-items: start; padding-bottom: 20px; border-bottom: 1px solid var(--line); }.drawer-heading h3, .modal-heading h3, .auth-title, .service-form-title { margin: 0; color: var(--ink); font: 700 40px/.94 var(--display); }.close-button { width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--navy); font-size: 32px; line-height: 1; }.close-button:hover { background: var(--sand); }.cart-items { flex: 1; overflow: auto; padding: 18px 0; }.empty-cart { padding: 60px 0; color: var(--muted); text-align: center; font: italic 22px var(--display); }.cart-item { display: grid; grid-template-columns: 76px 1fr auto; gap: 13px; padding: 0 0 17px; margin-bottom: 17px; border-bottom: 1px solid var(--line); }.cart-item img { width: 76px; height: 84px; object-fit: cover; }.cart-item h4 { margin: 2px 0 4px; font: 700 22px var(--display); }.cart-item p { margin: 0; color: var(--muted); font-size: 12px; }.cart-item > b { font-size: 13px; }.remove-item { padding: 3px 0; border: 0; background: transparent; color: var(--coral); font-size: 11px; text-decoration: underline; }.cart-bottom { padding-top: 18px; border-top: 1px solid var(--line); }.cart-total { display: flex; justify-content: space-between; margin-bottom: 17px; }.cart-total b { font: 32px var(--display); }.cart-bottom .button { width: 100%; min-height: 57px; }.cart-bottom p { margin: 12px 5px 0; color: var(--muted); font-size: 10px; text-align: center; }
 
 .modal { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; padding: 23px; overflow: auto; background: rgba(8,14,27,.54); opacity: 0; pointer-events: none; transition: opacity .2s; }.modal.show { opacity: 1; pointer-events: auto; }.modal-box { position: relative; width: min(800px, 100%); max-height: calc(100dvh - 46px); overflow: auto; background: var(--cream); box-shadow: 0 25px 70px rgba(0,0,0,.28); }.modal-box > .close-button { position: absolute; z-index: 2; top: 17px; right: 17px; background: rgba(255,253,249,.9); }.gallery-modal-box { width: min(1080px, 100%); padding: 61px clamp(23px, 5vw, 70px) 54px; }.modal-heading { margin-bottom: 28px; }.full-gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }.gallery-card { position: relative; aspect-ratio: .82; overflow: hidden; background: #e7e5e0; }.gallery-card img { height: 100%; object-fit: cover; }.gallery-card p { position: absolute; inset: auto 0 0; margin: 0; padding: 40px 14px 14px; background: linear-gradient(transparent, rgba(9,13,22,.75)); color: white; font: 22px var(--display); }.gallery-card small { font: 11px var(--body); }.product-modal-box { width: min(880px, 100%); }.product-detail { display: grid; grid-template-columns: 1fr 1fr; }.product-detail-image { min-height: 500px; background: #e8e4dc; }.product-detail-image img { height: 100%; object-fit: cover; }.product-detail-copy { padding: 64px 42px 35px; }.product-detail-copy h3 { margin: 0 0 17px; font: 700 49px/.95 var(--display); }.product-detail-copy > p { color: var(--muted); font-size: 14px; line-height: 1.7; }.product-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; padding: 17px 0; margin: 25px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }.product-meta span { display: block; color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }.product-meta b { font-size: 12px; }.product-price { color: var(--coral) !important; font: 31px var(--display) !important; }.product-detail-copy .button { width: 100%; min-height: 57px; }.whatsapp-link { display: block; margin-top: 13px; color: var(--coral); text-align: center; font-size: 12px; font-weight: 800; text-decoration: underline; }
@@ -337,6 +378,30 @@ body {
 
   .dashboard-main {
     width: calc(100% - 28px);
+  }
+}
+
+@media (max-width: 780px) {
+  footer {
+    padding: 42px 20px 18px;
+    gap: 24px;
+  }
+
+  .footer-intro > p {
+    margin-top: 16px;
+  }
+
+  .footer-col > p {
+    margin-bottom: 12px;
+  }
+
+  .footer-col address,
+  .footer-col a {
+    margin-bottom: 7px;
+  }
+
+  .footer-base {
+    padding-top: 16px;
   }
 }
 
