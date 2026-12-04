@@ -308,3 +308,49 @@ body {
   }
 }
 
+/* ── Stable page chrome while scrolling ─────────────────── */
+html {
+  min-height: 100%;
+  overscroll-behavior-y: none;
+  scrollbar-gutter: stable;
+}
+
+body {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  overscroll-behavior-y: none;
+}
+
+#site-content {
+  flex: 1 0 auto;
+}
+
+.site-header,
+.dashboard-header {
+  flex: 0 0 auto;
+  transform: translateZ(0);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+footer {
+  flex: 0 0 auto;
+  position: relative;
+}
+
+.dashboard {
+  flex: 1 0 auto;
+}
+
+@media (max-width: 780px) {
+  .dashboard-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(255, 253, 249, .96);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+}
+
