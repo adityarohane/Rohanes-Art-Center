@@ -5,6 +5,11 @@
 -- ============================================================
 
 -- 1. Add status column to profiles (if not exists)
+-- Remove the old broad policy if it exists. Without an UPDATE policy, the
+-- public anon/authenticated clients cannot change role or status.
+DROP POLICY IF EXISTS "Users can update own profile" ON public.profiles;
+ALTER TABLE public.orders ALTER COLUMN status SET DEFAULT 'Pending confirmation';
+
 DO $$
 BEGIN
   IF NOT EXISTS (

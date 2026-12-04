@@ -33,6 +33,12 @@ Requirements: Node.js 20 or newer and a Supabase project.
 
 Open `http://localhost:3000`. The liveness endpoint is `http://localhost:3000/health` and should return JSON with `status: "ok"`.
 
+Authentication uses Supabase Auth with HttpOnly, SameSite cookies for the access and refresh tokens. Existing browser sessions are exchanged for cookies once, and the server rotates the refresh token through `/api/auth/refresh`. Keep the service-role key server-only; only the server talks to Supabase Auth.
+
+For an existing project, run `supabase/security-hardening.sql` once after the other schema files. It removes the broad profile update policy so users cannot change their own role or status. Email confirmation should remain enabled in Supabase Auth.
+
+Google sign-in is available from the auth modal once Google is enabled in Supabase Authentication → Providers. Create a Google OAuth web client in Google Cloud, set its authorized redirect URI to `https://<project-ref>.supabase.co/auth/v1/callback`, paste the client ID and secret into the Supabase Google provider, and add each deployed site URL to Supabase Authentication → URL Configuration → Redirect URLs. The app automatically returns users to the site root after Google completes.
+
 For development with automatic restarts, use `npm run dev`.
 
 ## Production deployment
@@ -54,7 +60,7 @@ npm ci
 npm run check
 ```
 
-Then verify `/health`, the public shop, sign-in, an enquiry submission, and the admin dashboard in the deployed environment.
+Then verify `/health`, the public shop, email-confirmed sign-up/sign-in, Google sign-in, an enquiry submission, a pending WhatsApp order, and the admin dashboard in the deployed environment.
 
 ## Database and maintenance
 

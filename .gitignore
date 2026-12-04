@@ -12,3 +12,4 @@ dist/
 node-installer.msi
 public/public/plugins/
 vicecity_clip_studio/
+server-start*.log

@@ -12,13 +12,20 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const { randomBytes } = require('node:crypto');
-const { supabaseAdmin } = require('./lib/supabase');
+const { supabaseAdmin, supabaseClient, supabaseOAuthClient } = require('./lib/supabase');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
-const HOST = process.env.HOST || '0.0.0.0';
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+// Bind to both localhost address families during local development. Render and
+// other container hosts override this with HOST=0.0.0.0 in their deployment config.
+const HOST = process.env.HOST || '::';
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const MAX_BODY_BYTES = 6 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 1024 * 1024;
+const MAX_CART_ITEMS = 50;
+const MAX_CART_QUANTITY = 10;
+const ACCESS_COOKIE = 'rac-access-token';
+const REFRESH_COOKIE = 'rac-refresh-token';
 const allowedOrigins = (process.env.FRONTEND_ORIGINS || process.env.FRONTEND_ORIGIN || `http://localhost:${PORT}`)
   .split(',')
   .map(origin => origin.trim())
@@ -35,10 +42,94 @@ function genId(prefix) {
 }
 
 function safeImage(value) {
-  const input = clean(value, MAX_BODY_BYTES);
+  const input = clean(value, MAX_IMAGE_BYTES * 2);
   if (!input) return '';
-  if (input.startsWith('/assets/') || input.startsWith('data:image/')) return input;
-  return '';
+  if (/^\/assets\/[a-z0-9._/-]+$/i.test(input) && !input.includes('..')) return input;
+  const match = input.match(/^data:(image\/(?:jpeg|png|webp));base64,([a-z0-9+/=\s]+)$/i);
+  if (!match) return '';
+  const base64 = match[2].replace(/\s/g, '');
+  const byteLength = Math.floor((base64.length * 3) / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0);
+  if (byteLength > MAX_IMAGE_BYTES) return '';
+  return `data:${match[1].toLowerCase()};base64,${base64}`;
+}
+
+function safeQuantity(value) {
+  const quantity = Number(value);
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_CART_QUANTITY) return null;
+  return quantity;
+}
+
+function parseCookies(header = '') {
+  return Object.fromEntries(header.split(';').map(part => {
+    const index = part.indexOf('=');
+    if (index < 0) return ['', ''];
+    const rawValue = part.slice(index + 1).trim();
+    try { return [part.slice(0, index).trim(), decodeURIComponent(rawValue)]; }
+    catch { return [part.slice(0, index).trim(), rawValue]; }
+  }).filter(([key]) => key));
+}
+
+function cookieHeader(name, value, maxAge) {
+  const parts = [`${name}=${encodeURIComponent(value)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAge}`];
+  if (IS_PRODUCTION) parts.push('Secure');
+  return parts.join('; ');
+}
+
+function setAuthCookies(res, session) {
+  res.setHeader('Set-Cookie', [
+    cookieHeader(ACCESS_COOKIE, session.access_token, Math.max(60, session.expires_in || 3600)),
+    cookieHeader(REFRESH_COOKIE, session.refresh_token, 60 * 60 * 24 * 30),
+  ]);
+}
+
+function clearAuthCookies(res) {
+  res.setHeader('Set-Cookie', [cookieHeader(ACCESS_COOKIE, '', 0), cookieHeader(REFRESH_COOKIE, '', 0)]);
+}
+
+function rateLimit({ windowMs, max, message }) {
+  const buckets = new Map();
+  let lastCleanup = Date.now();
+  return (req, res, next) => {
+    const now = Date.now();
+    if (now - lastCleanup > windowMs) {
+      for (const [key, bucket] of buckets) if (now - bucket.startedAt > windowMs) buckets.delete(key);
+      lastCleanup = now;
+    }
+    const key = req.ip || req.socket.remoteAddress || 'unknown';
+    const bucket = buckets.get(key);
+    if (!bucket || now - bucket.startedAt > windowMs) {
+      buckets.set(key, { startedAt: now, count: 1 });
+      return next();
+    }
+    bucket.count += 1;
+    if (bucket.count > max) {
+      res.setHeader('Retry-After', Math.ceil((windowMs - (now - bucket.startedAt)) / 1000));
+      return res.status(429).json({ error: message });
+    }
+    next();
+  };
+}
+
+function requestOrigin(req) {
+  const requestOrigin = req.get('origin');
+  if (requestOrigin && allowedOrigins.includes(requestOrigin)) return requestOrigin;
+  return allowedOrigins.find(value => /^https:\/\//.test(value)) || `${req.protocol}://${req.get('host')}`;
+}
+
+function sessionFromRequest(req) {
+  const cookies = parseCookies(req.headers.cookie);
+  const header = req.headers.authorization || '';
+  return {
+    accessToken: header.startsWith('Bearer ') ? header.slice(7) : (cookies[ACCESS_COOKIE] || ''),
+    refreshToken: clean(req.body?.refreshToken || cookies[REFRESH_COOKIE], 2048),
+  };
+}
+
+function authResponse(session, user) {
+  return {
+    expiresAt: session?.expires_at,
+    user,
+  };
 }
 
 function normalisePainting(input, existing = {}) {
@@ -60,6 +151,22 @@ function publicUser(profile) {
   return { id: profile.id, name: profile.name, email: profile.email, role: profile.role, status: profile.status };
 }
 
+async function profileForAuthUser(user) {
+  const { data: profile } = await supabaseAdmin
+    .from('profiles')
+    .select('id, name, role, status')
+    .eq('id', user.id)
+    .single();
+
+  return publicUser({
+    id: user.id,
+    email: user.email,
+    name: profile?.name || user.user_metadata?.name || '',
+    role: profile?.role || 'customer',
+    status: profile?.status || 'active',
+  });
+}
+
 async function logAudit(adminId, action, targetId) {
   await supabaseAdmin.from('audit_logs').insert({
     admin_user_id: adminId,
@@ -72,10 +179,25 @@ async function logAudit(adminId, action, targetId) {
 // ── Middleware ───────────────────────────────────────────────
 
 app.disable('x-powered-by');
+if (IS_PRODUCTION) app.set('trust proxy', 1);
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Content-Security-Policy', [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "frame-ancestors 'self'",
+    "form-action 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: https:",
+    "font-src 'self' data: https:",
+    "connect-src 'self' https://*.supabase.co",
+  ].join('; '));
+  if (IS_PRODUCTION) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   next();
 });
 app.use(cors({
@@ -85,7 +207,7 @@ app.use(cors({
   },
   credentials: true,
 }));
-app.use(express.json({ limit: '6mb' }));
+app.use(express.json({ limit: '2mb' }));
 app.use(express.static(PUBLIC_DIR, {
   extensions: ['html'],
   setHeaders(res, filePath) {
@@ -102,8 +224,7 @@ app.use(express.static(PUBLIC_DIR, {
  */
 async function attachUser(req, _res, next) {
   req.user = null;
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  const { accessToken: token } = sessionFromRequest(req);
   if (!token) return next();
 
   try {
@@ -142,6 +263,8 @@ app.get('/health', (_req, res) => {
 });
 
 app.use('/api', attachUser);
+app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, max: 20, message: 'Too many authentication attempts. Please try again later.' }));
+const enquiryRateLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 10, message: 'Too many enquiries from this address. Please try again later.' });
 
 // ── Public API Routes ───────────────────────────────────────
 
@@ -191,8 +314,10 @@ app.get('/api/cart', requireUser, async (req, res) => {
 });
 
 app.post('/api/cart', requireUser, async (req, res) => {
-  const { id, quantity = 1 } = req.body;
+  const id = clean(req.body.id, 120);
+  const quantity = safeQuantity(req.body.quantity ?? 1);
   if (!id) return res.status(400).json({ error: 'Painting ID is required.' });
+  if (!quantity) return res.status(400).json({ error: `Quantity must be a whole number from 1 to ${MAX_CART_QUANTITY}.` });
   const { error } = await supabaseAdmin
     .from('cart_items')
     .upsert({ user_id: req.user.id, painting_id: id, quantity }, { onConflict: 'user_id, painting_id' });
@@ -209,14 +334,17 @@ app.delete('/api/cart/:paintingId', requireUser, async (req, res) => {
 });
 
 app.put('/api/cart/sync', requireUser, async (req, res) => {
-  const localCart = Array.isArray(req.body.cart) ? req.body.cart : [];
-  for (const item of localCart) {
-    if (item.id) {
-      await supabaseAdmin.from('cart_items').upsert(
-        { user_id: req.user.id, painting_id: item.id, quantity: item.quantity || 1 },
-        { onConflict: 'user_id, painting_id' }
-      );
-    }
+  const localCart = Array.isArray(req.body.cart) ? req.body.cart.slice(0, MAX_CART_ITEMS) : [];
+  const { data: paintings } = await supabaseAdmin.from('paintings').select('id');
+  const validIds = new Set((paintings || []).map(painting => painting.id));
+  const safeItems = localCart.map(item => ({
+    user_id: req.user.id,
+    painting_id: clean(item?.id, 120),
+    quantity: safeQuantity(item?.quantity ?? 1),
+  })).filter(item => item.painting_id && validIds.has(item.painting_id) && item.quantity);
+  if (safeItems.length) {
+    const { error } = await supabaseAdmin.from('cart_items').upsert(safeItems, { onConflict: 'user_id, painting_id' });
+    if (error) return res.status(400).json({ error: 'Could not sync cart.' });
   }
   const { data } = await supabaseAdmin.from('cart_items').select('painting_id, quantity').eq('user_id', req.user.id);
   res.json((data || []).map(item => ({ id: item.painting_id, quantity: item.quantity })));
@@ -234,37 +362,28 @@ app.post('/api/auth/signup', async (req, res) => {
     return res.status(400).json({ error: 'Add your name, a valid email and a password with at least 8 characters.' });
   }
 
-  const { data, error } = await supabaseAdmin.auth.admin.createUser({
+  const { data, error } = await supabaseClient.auth.signUp({
     email,
     password,
-    email_confirm: true,
-    user_metadata: { name, role: applyAsArtist ? 'artist' : 'customer' },
+    options: {
+      data: { name, role: applyAsArtist ? 'artist' : 'customer' },
+      emailRedirectTo: `${requestOrigin(req)}/`,
+    },
   });
 
   if (error) {
-    if (error.message?.includes('already been registered') || error.status === 422) {
+    if (error.message?.includes('already been registered') || error.message?.includes('already exists') || error.status === 422) {
       return res.status(409).json({ error: 'An account already exists for this email. Please sign in instead.' });
     }
     return res.status(400).json({ error: error.message || 'Could not create account.' });
   }
 
-  if (applyAsArtist) {
-    await supabaseAdmin.from('profiles').update({ status: 'pending' }).eq('id', data.user.id);
+  if (!data.session) {
+    return res.status(202).json({ requiresEmailConfirmation: true, message: 'Account created. Check your email to confirm your address before signing in.' });
   }
-
-  const { data: session, error: signInError } = await supabaseAdmin.auth.signInWithPassword({ email, password });
-  if (signInError) return res.status(500).json({ error: 'Account created but could not sign in. Please try signing in.' });
-
-  const { data: profile } = await supabaseAdmin
-    .from('profiles')
-    .select('id, name, role, status')
-    .eq('id', data.user.id)
-    .single();
-
-  res.status(201).json({
-    token: session.session.access_token,
-    user: publicUser({ ...profile, email }),
-  });
+  setAuthCookies(res, data.session);
+  const user = await profileForAuthUser({ ...data.user, email });
+  res.status(201).json(authResponse(data.session, user));
 });
 
 app.post('/api/auth/login', async (req, res) => {
@@ -277,16 +396,55 @@ app.post('/api/auth/login', async (req, res) => {
     return res.status(401).json({ error: 'Email or password is incorrect.' });
   }
 
-  const { data: profile } = await supabaseAdmin
-    .from('profiles')
-    .select('id, name, role, status')
-    .eq('id', data.user.id)
-    .single();
+  const user = await profileForAuthUser({ ...data.user, email });
+  setAuthCookies(res, data.session);
+  res.json(authResponse(data.session, user));
+});
 
-  res.json({
-    token: data.session.access_token,
-    user: publicUser({ ...profile, email }),
+app.post('/api/auth/refresh', async (req, res) => {
+  const { refreshToken } = sessionFromRequest(req);
+  if (!refreshToken) return res.status(400).json({ error: 'Refresh token is required.' });
+
+  const { data, error } = await supabaseClient.auth.refreshSession({ refresh_token: refreshToken });
+  if (error || !data.session || !data.user) {
+    return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
+  }
+
+  const user = await profileForAuthUser(data.user);
+  setAuthCookies(res, data.session);
+  res.json(authResponse(data.session, user));
+});
+
+app.post('/api/auth/session', async (req, res) => {
+  const accessToken = clean(req.body.accessToken, 4096);
+  const refreshToken = clean(req.body.refreshToken, 2048);
+  if (!accessToken || !refreshToken) return res.status(400).json({ error: 'OAuth session is incomplete.' });
+  const { data: { user }, error } = await supabaseAdmin.auth.getUser(accessToken);
+  if (error || !user) return res.status(401).json({ error: 'Could not validate OAuth session.' });
+  setAuthCookies(res, { access_token: accessToken, refresh_token: refreshToken, expires_in: 3600 });
+  res.json(authResponse({ expires_at: undefined }, await profileForAuthUser(user)));
+});
+
+app.post('/api/auth/logout', (_req, res) => {
+  clearAuthCookies(res);
+  res.status(204).end();
+});
+
+app.get('/api/auth/oauth/:provider', async (req, res) => {
+  const provider = clean(req.params.provider, 30).toLowerCase();
+  if (provider !== 'google') return res.status(400).json({ error: 'This sign-in provider is not enabled.' });
+
+  const origin = requestOrigin(req);
+  const { data, error } = await supabaseOAuthClient.auth.signInWithOAuth({
+    provider,
+    options: {
+      redirectTo: `${origin}/`,
+      queryParams: { access_type: 'offline', prompt: 'select_account' },
+    },
   });
+
+  if (error || !data.url) return res.status(503).json({ error: 'Google sign-in is not configured yet.' });
+  res.json({ url: data.url });
 });
 
 app.get('/api/auth/me', (req, res) => {
@@ -296,7 +454,7 @@ app.get('/api/auth/me', (req, res) => {
 
 // ── Enquiry Routes ──────────────────────────────────────────
 
-app.post('/api/enquiries', async (req, res) => {
+app.post('/api/enquiries', enquiryRateLimit, async (req, res) => {
   const service = clean(req.body.service, 60);
   const name = clean(req.body.name, 100);
   const phone = clean(req.body.phone, 40);
@@ -373,7 +531,7 @@ app.get('/api/enquiries/mine', requireUser, async (req, res) => {
 // ── Order Routes ────────────────────────────────────────────
 
 app.post('/api/orders', requireUser, async (req, res) => {
-  const items = Array.isArray(req.body.items) ? req.body.items : [];
+  const items = Array.isArray(req.body.items) ? req.body.items.slice(0, MAX_CART_ITEMS) : [];
 
   const { data: paintings } = await supabaseAdmin.from('paintings').select('*');
   const safeItems = items.map((item) => {
@@ -382,9 +540,9 @@ app.post('/api/orders', requireUser, async (req, res) => {
       id: painting.id,
       title: painting.title,
       price: painting.price,
-      quantity: Math.max(1, Number(item.quantity) || 1),
+      quantity: safeQuantity(item.quantity),
     } : null;
-  }).filter(Boolean);
+  }).filter(item => item && item.quantity);
 
   if (!safeItems.length) return res.status(400).json({ error: 'Your cart is empty.' });
 
@@ -393,11 +551,11 @@ app.post('/api/orders', requireUser, async (req, res) => {
     user_id: req.user.id,
     items: safeItems,
     total: safeItems.reduce((sum, item) => sum + item.price * item.quantity, 0),
-    status: 'Payment received',
+    status: 'Pending confirmation',
     created_at: new Date().toISOString(),
   };
 
-  // TODO: Replace with Razorpay order creation and payment verification here
+  // This flow records a WhatsApp order request; it does not confirm payment.
 
   const { error } = await supabaseAdmin.from('orders').insert(order);
   if (error) return res.status(500).json({ error: 'Could not place order.' });

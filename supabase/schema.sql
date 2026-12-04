@@ -21,10 +21,8 @@ create policy "Profiles are viewable by everyone"
   on public.profiles for select
   using (true);
 
--- Users can update their own profile
-create policy "Users can update own profile"
-  on public.profiles for update
-  using (auth.uid() = id);
+-- Profiles are managed by the server's service-role client. Do not expose a
+-- broad authenticated UPDATE policy: role and status must never be client-editable.
 
 -- Service role (server) can insert profiles
 create policy "Service role can insert profiles"
@@ -143,7 +141,7 @@ create table if not exists public.orders (
   user_id     uuid not null references public.profiles (id) on delete cascade,
   items       jsonb not null default '[]',
   total       integer not null default 0,
-  status      text not null default 'Payment received',
+  status      text not null default 'Pending confirmation',
   created_at  timestamptz not null default now()
 );
 

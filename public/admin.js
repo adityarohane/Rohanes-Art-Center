@@ -6,6 +6,7 @@
 // ── State ───────────────────────────────────────────────────
 const S = {
   token:   localStorage.getItem('rac-token') || '',
+  refreshToken: localStorage.getItem('rac-refresh-token') || '',
   user:    null,
   tab:     'overview',
   paintings: [],
@@ -41,12 +42,38 @@ function toast(msg, isErr = false) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 3600);
 }
 
-async function api(path, opts = {}) {
+let refreshPromise = null;
+
+async function refreshAuthSession() {
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = fetch('/api/auth/refresh', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify(S.refreshToken ? { refreshToken: S.refreshToken } : {})
+  }).then(async response => {
+    let data = {};
+    try { data = await response.json(); } catch {}
+    if (!response.ok || !data.user) throw new Error('Session refresh failed.');
+    S.token = '';
+    S.refreshToken = '';
+    S.user = data.user;
+    localStorage.removeItem('rac-token');
+    localStorage.removeItem('rac-refresh-token');
+    return true;
+  }).catch(() => false).finally(() => { refreshPromise = null; });
+  return refreshPromise;
+}
+
+async function api(path, opts = {}, canRefresh = true) {
   const headers = { ...(opts.body ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers || {}) };
   if (S.token) headers.Authorization = `Bearer ${S.token}`;
-  const res = await fetch(path, { ...opts, headers });
+  const res = await fetch(path, { ...opts, headers, credentials: 'same-origin' });
   let data = {};
   try { data = await res.json(); } catch {}
+  if (!res.ok && res.status === 401 && canRefresh && path !== '/api/auth/refresh' && await refreshAuthSession()) {
+    return api(path, opts, false);
+  }
   if (!res.ok) throw new Error(data.error || 'Something went wrong.');
   return data;
 }
@@ -77,9 +104,26 @@ function avatar(name, size = 32, bg = 'var(--coral)') {
 
 // ── Auth ─────────────────────────────────────────────────────
 async function checkAuth() {
-  if (!S.token) { redirectHome(); return false; }
   try {
-    const { user } = await api('/api/auth/me');
+    if (S.token && S.refreshToken) {
+      try {
+        await api('/api/auth/session', {
+          method: 'POST',
+          body: JSON.stringify({ accessToken: S.token, refreshToken: S.refreshToken }),
+        }, false);
+        S.token = '';
+        S.refreshToken = '';
+        localStorage.removeItem('rac-token');
+        localStorage.removeItem('rac-refresh-token');
+      } catch { /* the cookie/refresh path below handles expired legacy sessions */ }
+    }
+    let user;
+    try {
+      ({ user } = await api('/api/auth/me', {}, false));
+    } catch {
+      if (!(await refreshAuthSession())) { redirectHome(); return false; }
+      ({ user } = await api('/api/auth/me', {}, false));
+    }
     if (!user || user.role !== 'admin') { redirectHome(); return false; }
     S.user = user;
     const name = user.name || 'Admin';
@@ -93,7 +137,9 @@ async function checkAuth() {
 }
 
 function redirectHome() {
+  fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', keepalive: true }).catch(() => {});
   localStorage.removeItem('rac-token');
+  localStorage.removeItem('rac-refresh-token');
   window.location.href = '/';
 }
 
@@ -201,7 +247,7 @@ async function renderOverview() {
             <div class="panel-title">Recent Enquiries</div>
             <div class="panel-sub">${newEnq} new awaiting response</div>
           </div>
-          <button class="btn btn-ghost btn-sm" onclick="setTab('enquiries')">View all →</button>
+          <button class="btn btn-ghost btn-sm" data-nav-tab="enquiries">View all →</button>
         </div>
         ${recentEnq.length ? `
         <div class="panel-scroll">
@@ -226,7 +272,7 @@ async function renderOverview() {
             <div class="panel-title">Recent Orders</div>
             <div class="panel-sub">${currency(orderValue)} total revenue</div>
           </div>
-          <button class="btn btn-ghost btn-sm" onclick="setTab('orders')">View all →</button>
+          <button class="btn btn-ghost btn-sm" data-nav-tab="orders">View all →</button>
         </div>
         ${recentOrders.length ? `
         <div class="panel-scroll">
@@ -784,7 +830,9 @@ function bindEvents() {
   // ── Sidebar buttons ──
   $('#btn-back-site').addEventListener('click', () => window.location.href = '/');
   $('#btn-logout').addEventListener('click', () => {
+    fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', keepalive: true }).catch(() => {});
     localStorage.removeItem('rac-token');
+    localStorage.removeItem('rac-refresh-token');
     window.location.href = '/';
   });
 
@@ -849,7 +897,9 @@ function bindEvents() {
     const rj = e.target.closest('[data-reject]');
     if (rj) { rejectArtist(rj.dataset.reject); return; }
 
-    // Overview quick-nav buttons (onclick="setTab(...)")
+    // Overview quick-nav buttons
+    const nav = e.target.closest('[data-nav-tab]');
+    if (nav) { setTab(nav.dataset.navTab); return; }
   });
 
   // ── Keyboard ──

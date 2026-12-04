@@ -2,6 +2,7 @@ const state = {
   paintings: [],
   cart: JSON.parse(localStorage.getItem('rac-cart') || '[]'),
   token: localStorage.getItem('rac-token') || '',
+  refreshToken: localStorage.getItem('rac-refresh-token') || '',
   user: null,
   authMode: 'login',
   selectedService: null,
@@ -78,12 +79,47 @@ const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const currency = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value);
 const dateText = (value) => new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(value));
 
-async function api(path, options = {}) {
+let refreshPromise = null;
+
+async function refreshAuthSession() {
+  if (refreshPromise) return refreshPromise;
+
+  refreshPromise = fetch('/api/auth/refresh', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify(state.refreshToken ? { refreshToken: state.refreshToken } : {})
+  }).then(async response => {
+    let data = {};
+    try { data = await response.json(); } catch { /* response has no JSON */ }
+    if (!response.ok || !data.user) throw new Error(data.error || 'Session refresh failed.');
+    state.token = '';
+    state.refreshToken = '';
+    state.user = data.user;
+    localStorage.removeItem('rac-token');
+    localStorage.removeItem('rac-refresh-token');
+    return true;
+  }).catch(() => {
+    state.token = '';
+    state.refreshToken = '';
+    state.user = null;
+    localStorage.removeItem('rac-token');
+    localStorage.removeItem('rac-refresh-token');
+    return false;
+  }).finally(() => { refreshPromise = null; });
+
+  return refreshPromise;
+}
+
+async function api(path, options = {}, canRefresh = true) {
   const headers = { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) };
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
-  const response = await fetch(path, { ...options, headers });
+  const response = await fetch(path, { ...options, headers, credentials: 'same-origin' });
   let data = {};
   try { data = await response.json(); } catch { /* response has no JSON */ }
+  if (!response.ok && response.status === 401 && canRefresh && path !== '/api/auth/refresh' && await refreshAuthSession()) {
+    return api(path, options, false);
+  }
   if (!response.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
   return data;
 }
@@ -268,22 +304,86 @@ function openAuth(mode = 'login') {
   openModal('auth-modal');
 }
 
+async function restoreOAuthSession() {
+  const params = new URLSearchParams(location.hash.startsWith('#') ? location.hash.slice(1) : '');
+  const accessToken = params.get('access_token');
+  const refreshToken = params.get('refresh_token');
+  const errorDescription = params.get('error_description');
+
+  if (errorDescription) {
+    history.replaceState(null, '', `${location.pathname}${location.search}`);
+    toast(decodeURIComponent(errorDescription.replace(/\+/g, ' ')), true);
+    return false;
+  }
+  if (!accessToken || !refreshToken) return false;
+
+  try {
+    const data = await api('/api/auth/session', {
+      method: 'POST',
+      body: JSON.stringify({ accessToken, refreshToken }),
+    }, false);
+    state.token = '';
+    state.refreshToken = '';
+    state.user = data.user;
+    localStorage.removeItem('rac-token');
+    localStorage.removeItem('rac-refresh-token');
+    history.replaceState(null, '', `${location.pathname}${location.search}`);
+    return true;
+  } catch (error) {
+    history.replaceState(null, '', `${location.pathname}${location.search}`);
+    toast(error.message, true);
+    return false;
+  }
+}
+
+async function startOAuth(provider) {
+  const button = $(`[data-oauth="${provider}"]`);
+  if (button) button.disabled = true;
+  try {
+    const data = await api(`/api/auth/oauth/${encodeURIComponent(provider)}`);
+    if (!data.url) throw new Error('This sign-in provider is not available yet.');
+    window.location.assign(data.url);
+  } catch (error) {
+    toast(error.message, true);
+    if (button) button.disabled = false;
+  }
+}
+
 function userLabel() {
   const button = $('.account-button');
   if (!button) return;
-  if (!state.user) { button.textContent = 'Sign in'; return; }
+  if (!state.user) { button.textContent = 'Sign in'; button.setAttribute('aria-label', 'Sign in'); return; }
   button.textContent = state.user.role === 'admin' ? 'Studio dashboard' : 'My account';
+  button.setAttribute('aria-label', state.user.role === 'admin' ? 'Open studio dashboard' : 'Open my account');
 }
 
 async function loadUser() {
-  if (!state.token) return;
   try {
-    const data = await api('/api/auth/me');
+    if (state.token && state.refreshToken) {
+      try {
+        await api('/api/auth/session', {
+          method: 'POST',
+          body: JSON.stringify({ accessToken: state.token, refreshToken: state.refreshToken }),
+        }, false);
+        state.token = '';
+        state.refreshToken = '';
+        localStorage.removeItem('rac-token');
+        localStorage.removeItem('rac-refresh-token');
+      } catch { /* the refresh path below handles expired legacy sessions */ }
+    }
+    let data;
+    try {
+      data = await api('/api/auth/me', {}, false);
+    } catch {
+      if (!(await refreshAuthSession())) return;
+      data = await api('/api/auth/me', {}, false);
+    }
     state.user = data.user;
     userLabel();
     await syncCart();
   } catch {
-    state.token = ''; state.user = null; localStorage.removeItem('rac-token'); userLabel();
+    state.token = ''; state.refreshToken = ''; state.user = null;
+    localStorage.removeItem('rac-token'); localStorage.removeItem('rac-refresh-token'); userLabel();
   }
 }
 
@@ -387,7 +487,16 @@ async function submitAuth(form) {
       if (formData.get('applyAsArtist')) payload.applyAsArtist = true;
     }
     const data = await api(`/api/auth/${state.authMode === 'signup' ? 'signup' : 'login'}`, { method: 'POST', body: JSON.stringify(payload) });
-    state.token = data.token; state.user = data.user; localStorage.setItem('rac-token', data.token); userLabel(); closeModals();
+    if (data.requiresEmailConfirmation) {
+      closeModals();
+      toast(data.message || 'Check your email to confirm your account.');
+      return;
+    }
+    if (!data.user) throw new Error('Could not start your session.');
+    state.token = ''; state.refreshToken = ''; state.user = data.user;
+    localStorage.removeItem('rac-token');
+    localStorage.removeItem('rac-refresh-token');
+    userLabel(); closeModals();
     await syncCart();
     if (state.user.role === 'admin') {
       // Redirect admin straight to the dedicated studio dashboard
@@ -395,7 +504,7 @@ async function submitAuth(form) {
       return;
     }
     toast('Welcome to Rohane’s Art Center.');
-    if (location.hash === '#dashboard') renderDashboard();
+    if (location.hash === '#dashboard' || location.hash.startsWith('#account') || location.pathname === '/account') renderDashboard();
   } catch (error) {
     toast(error.message, true);
   } finally { button.disabled = false; }
@@ -414,7 +523,8 @@ async function renderDashboard() {
     openAuth();
     return;
   }
-  site.hidden = true; $('footer').hidden = true; dashboard.hidden = false;
+  site.hidden = true; dashboard.hidden = false;
+  $('footer').hidden = state.user.role === 'admin';
   $('.dashboard-welcome').textContent = `Hello, ${state.user.name.split(' ')[0]}`;
   const main = $('.dashboard-main');
   if (state.user.role === 'admin') {
@@ -509,7 +619,24 @@ async function changeUserStatus(userId) {
 }
 
 function customerDashboardMarkup(enquiries, orders) {
-  return `<p class="eyebrow"><span class="brush-dot"></span> Your art circle</p><h1>Hello, <i>${escapeHtml(state.user.name.split(' ')[0])}.</i></h1><p>Here are your recent enquiries and mock canvas orders.</p><div class="dashboard-tabs"><button class="active">My activity</button></div><div class="dashboard-panel"><div class="dashboard-panel-heading"><h2>Your enquiries</h2><button class="button button-line" data-open-service="Custom painting">New enquiry</button></div>${enquiriesTableMarkup(enquiries)}<div class="dashboard-panel-heading orders-heading"><h2>Your canvas orders</h2></div>${ordersTableMarkup(orders)}</div>`;
+  const name = state.user.name || 'Art lover';
+  const firstName = name.split(' ')[0];
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'A';
+  const enquiryLabel = enquiries.length === 1 ? 'enquiry' : 'enquiries';
+  const orderLabel = orders.length === 1 ? 'order' : 'orders';
+  return `<div class="account-page">
+    <section class="account-hero"><div><p class="eyebrow"><span class="brush-dot"></span> Your art circle</p><h1>Welcome back,<br /><i>${escapeHtml(firstName)}.</i></h1><p class="account-hero-copy">Keep your art requests, canvas orders and studio conversations in one calm place.</p></div><div class="account-profile-card"><div class="account-avatar">${escapeHtml(initials)}</div><div class="account-profile-copy"><strong>${escapeHtml(name)}</strong><span>${escapeHtml(state.user.email || '')}</span><small>Member since your first enquiry</small></div><button class="account-signout" type="button" data-account-action="signout">Sign out</button></div></section>
+    <div class="account-layout"><aside class="account-side-panel"><p class="account-side-label">Your space</p><nav class="account-nav" aria-label="Account navigation"><a class="active" href="#account">Overview</a><a href="#account-enquiries">My enquiries</a><a href="#account-orders">Canvas orders</a></nav><div class="account-side-note"><span>✦</span><p>Have an idea for a painting, portrait or mural?</p><button type="button" data-open-service="Custom painting">Start an enquiry <span>→</span></button></div></aside><main class="account-content"><div class="account-stat-grid"><div class="account-stat-card"><span>Open conversations</span><b>${enquiries.length}</b><small>${enquiryLabel} with the studio</small></div><div class="account-stat-card"><span>Canvas orders</span><b>${orders.length}</b><small>${orderLabel} in your history</small></div><div class="account-stat-card account-stat-highlight"><span>Saved for later</span><b>${state.cart.length}</b><small>pieces in your collection</small></div></div><section class="account-card" id="account-enquiries"><div class="account-card-heading"><div><p class="eyebrow">Studio conversations</p><h2>Your enquiries</h2></div><button class="button button-line" type="button" data-open-service="Custom painting">New enquiry <span>↗</span></button></div>${enquiries.length ? enquiriesTableMarkup(enquiries) : '<div class="account-empty"><span>✎</span><h3>Your next idea starts here.</h3><p>Tell us what you would like to make and we will get back to you personally.</p><button class="button button-dark" type="button" data-open-service="Custom painting">Start an enquiry <span>↗</span></button></div>'}</section><section class="account-card" id="account-orders"><div class="account-card-heading"><div><p class="eyebrow">Your collection</p><h2>Canvas orders</h2></div><a class="button button-line" href="/#shop">Browse originals <span>↗</span></a></div>${orders.length ? ordersTableMarkup(orders) : '<div class="account-empty account-empty-compact"><span>◌</span><h3>No canvas orders yet.</h3><p>Find an original that feels like yours.</p><a class="button button-dark" href="/#shop">Explore the shop <span>↗</span></a></div>'}</section></main></div>
+  </div>`;
+}
+
+async function signOut() {
+  await api('/api/auth/logout', { method: 'POST' }, false).catch(() => {});
+  state.token = ''; state.refreshToken = ''; state.user = null;
+  localStorage.removeItem('rac-token');
+  localStorage.removeItem('rac-refresh-token');
+  userLabel();
+  window.location.href = '/';
 }
 
 function adminPaintingsMarkup() {
@@ -535,7 +662,7 @@ function ordersTableMarkup(orders) {
 }
 
 function leaveDashboard() {
-  location.hash = '#home';
+  window.location.href = '/';
   $('#dashboard').hidden = true; $('#site-content').hidden = false; $('footer').hidden = false;
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -642,7 +769,7 @@ function bindEvents() {
     if (auth) {
       if (state.user) {
         if (state.user.role === 'admin') window.location.href = '/admin';
-        else location.hash = '#dashboard';
+        else window.location.href = '/account';
       } else {
         openAuth();
       }
@@ -650,6 +777,8 @@ function bindEvents() {
     }
     const authSwitch = event.target.closest('[data-toggle-auth]');
     if (authSwitch) { openAuth(authSwitch.dataset.toggleAuth); return; }
+    const oauth = event.target.closest('[data-oauth]');
+    if (oauth) { startOAuth(oauth.dataset.oauth); return; }
     const tab = event.target.closest('[data-dashboard-tab]');
     if (tab) { state.dashboardTab = tab.dataset.dashboardTab; renderDashboard(); return; }
     const removePainting = event.target.closest('[data-delete-painting]');
@@ -673,6 +802,7 @@ function bindEvents() {
     const applyStatus = event.target.closest('[data-apply-status]');
     if (applyStatus) { changeUserStatus(applyStatus.dataset.applyStatus); return; }
 
+    if (event.target.closest('[data-account-action="signout"]')) { signOut(); return; }
     if (event.target.closest('.dashboard-exit')) { leaveDashboard(); return; }
     if (event.target.closest('.cart-checkout')) { checkout(); return; }
   });
@@ -695,7 +825,7 @@ function bindEvents() {
   $('[data-toggle-menu]').addEventListener('click', () => $('.primary-nav').classList.toggle('open'));
   $$('.primary-nav a').forEach((link) => link.addEventListener('click', () => $('.primary-nav').classList.remove('open')));
   window.addEventListener('scroll', () => $('.site-header').classList.toggle('scrolled', window.scrollY > 6), { passive: true });
-  window.addEventListener('hashchange', () => { if (location.hash === '#dashboard') renderDashboard(); else if (!$('#dashboard').hidden) leaveDashboard(); });
+  window.addEventListener('hashchange', () => { if (location.hash === '#dashboard' || location.hash === '#account' || location.hash.startsWith('#account-')) { if (location.hash === '#dashboard' || location.hash === '#account') renderDashboard(); } else if (!$('#dashboard').hidden) leaveDashboard(); });
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape') { closeModals(); closeCart(); } });
 }
 
@@ -741,12 +871,13 @@ function initScrollSpy() {
 
 async function init() {
   $('#year').textContent = new Date().getFullYear();
+  await restoreOAuthSession();
   bindEvents();
   initReveal();
   initScrollSpy();
   try { state.paintings = await api('/api/paintings'); renderProducts(); saveCart(); } catch (error) { $('#product-grid').innerHTML = '<p class="loader">The shop needs a moment. Please refresh the page.</p>'; toast(error.message, true); }
   await loadUser();
-  if (location.hash === '#dashboard') renderDashboard();
+  if (location.hash === '#dashboard' || location.hash.startsWith('#account') || location.pathname === '/account') renderDashboard();
 }
 
 init();
