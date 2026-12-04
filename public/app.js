@@ -1,0 +1,752 @@
+const state = {
+  paintings: [],
+  cart: JSON.parse(localStorage.getItem('rac-cart') || '[]'),
+  token: localStorage.getItem('rac-token') || '',
+  user: null,
+  authMode: 'login',
+  selectedService: null,
+  dashboardTab: 'overview',
+  filters: { search: '', medium: '', price: '' }
+};
+
+const galleryItems = [
+  { title: 'Everyday Colours', label: 'Still life · Soft pastel', image: '/assets/portfolio-students.jpeg', position: '26% 50%' },
+  { title: 'Maratha Legacy', label: 'Historical & thematic · Watercolour', image: '/assets/portfolio-artwork.jpeg', position: '50% 96%' },
+  { title: 'Golden Garden Vase', label: 'Decorative art · Acrylic', image: '/assets/portfolio-artwork.jpeg', position: '83% 25%' },
+  { title: 'Young Artists at Work', label: 'Painting classes · Studio moments', image: '/assets/portfolio-students.jpeg', position: '85% 53%' },
+  { title: 'Vase & Bananas', label: 'Still life · Watercolour', image: '/assets/portfolio-artwork.jpeg', position: '26% 24%' },
+  { title: 'Learning by Making', label: 'Painting classes · Studio moments', image: '/assets/portfolio-students.jpeg', position: '83% 82%' }
+];
+
+const serviceProfiles = {
+  'Painting classes': {
+    intro: 'Share the learner’s age, class/standard, and the kind of batch you are looking for.',
+    fields: [
+      ['ageGroup', 'Preferred batch / type', 'select', [
+        'Under 7 years',
+        '7–12 years',
+        '13–18 years',
+        'Adult batch',
+        'Weekend batch',
+        'Elementary exam drawings',
+        'Intermediate exam drawings',
+        'Hobby'
+      ]],
+      ['age', 'Student age', 'text'],
+      ['education', 'Class / standard / education level', 'text'],
+      ['message', 'Anything we should know?', 'textarea']
+    ]
+  },
+  'Custom portrait': {
+    intro: 'Tell us about the person or memory you would like to turn into a portrait.',
+    fields: [
+      ['preference', 'Size and style (e.g. A4, charcoal)', 'text'],
+      ['budget', 'Approximate budget (₹)', 'text'],
+      ['referenceImage', 'Reference photo', 'file'],
+      ['message', 'Tell us about the portrait', 'textarea']
+    ]
+  },
+  'Wall mural': {
+    intro: 'We’d love to hear about the wall and the story you want it to tell.',
+    fields: [
+      ['location', 'Location / full address', 'text'],
+      ['referenceImage', 'Photo of the wall (optional)', 'file'],
+      ['message', 'Description — what would you like painted?', 'textarea']
+    ]
+  },
+  'Idol painting': {
+    intro: 'Let us know the idol, its size, and when you need it ready.',
+    fields: [
+      ['idolType', 'Type of idol (e.g. Ganpati, Durga)', 'text'],
+      ['size', 'Idol size / height', 'text'],
+      ['timeline', 'Needed by date', 'date']
+    ]
+  },
+  'Custom painting': {
+    intro: 'Describe your idea and we will create an original canvas painting just for you.',
+    fields: [
+      ['message', 'Description / theme', 'textarea'],
+      ['size', 'Preferred size (e.g. 18×24 in)', 'text'],
+      ['budget', 'Budget range (₹)', 'text'],
+      ['referenceImage', 'Reference image (optional)', 'file']
+    ]
+  }
+};
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const currency = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value);
+const dateText = (value) => new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(value));
+
+async function api(path, options = {}) {
+  const headers = { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) };
+  if (state.token) headers.Authorization = `Bearer ${state.token}`;
+  const response = await fetch(path, { ...options, headers });
+  let data = {};
+  try { data = await response.json(); } catch { /* response has no JSON */ }
+  if (!response.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+  return data;
+}
+
+function toast(message, error = false) {
+  const el = $('.toast');
+  el.textContent = message;
+  el.classList.toggle('error', error);
+  el.classList.add('show');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => el.classList.remove('show'), 3500);
+}
+
+function imageStyle(position) {
+  return position ? `style="object-position:${escapeAttribute(position)}"` : '';
+}
+
+function escapeHtml(value = '') {
+  return String(value).replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#039;', '"': '&quot;' })[char]);
+}
+
+function escapeAttribute(value = '') { return escapeHtml(value); }
+
+function openModal(id) {
+  $(`#${id}`).classList.add('show');
+  document.body.classList.add('modal-open');
+  $(`#${id}`).setAttribute('aria-hidden', 'false');
+}
+
+function closeModals() {
+  $$('.modal.show').forEach((modal) => { modal.classList.remove('show'); modal.setAttribute('aria-hidden', 'true'); });
+  if (!$('.cart-drawer').classList.contains('open')) document.body.classList.remove('modal-open');
+}
+
+function openCart() {
+  $('.cart-drawer').classList.add('open');
+  $('.overlay').classList.add('visible');
+  $('.cart-drawer').setAttribute('aria-hidden', 'false');
+  document.body.classList.add('cart-open');
+}
+
+function closeCart() {
+  $('.cart-drawer').classList.remove('open');
+  $('.overlay').classList.remove('visible');
+  $('.cart-drawer').setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('cart-open');
+}
+
+function saveCart() {
+  localStorage.setItem('rac-cart', JSON.stringify(state.cart));
+  const count = state.cart.reduce((sum, item) => sum + item.quantity, 0);
+  $$('.cart-count').forEach((el) => {
+    el.textContent = count;
+    el.classList.toggle('has-items', count > 0);
+  });
+  renderCart();
+}
+
+function cartItems() {
+  return state.cart.map((entry) => ({ ...entry, painting: state.paintings.find((item) => item.id === entry.id) })).filter((entry) => entry.painting);
+}
+
+function renderCart() {
+  const items = cartItems();
+  const list = $('.cart-items');
+  const bottom = $('.cart-bottom');
+  const success = $('.cart-success');
+  if (bottom) bottom.style.display = 'block';
+  if (success) success.style.display = 'none';
+
+  const total = items.reduce((sum, item) => sum + item.painting.price * item.quantity, 0);
+  $('.cart-total b').textContent = currency(total);
+  if (!items.length) {
+    list.innerHTML = '<p class="empty-cart">Your art collection is waiting.<br />Find a piece you love.</p>';
+    return;
+  }
+  list.innerHTML = items.map(({ painting, quantity }) => `
+    <article class="cart-item">
+      <img src="${escapeAttribute(painting.image)}" ${imageStyle(painting.position)} alt="${escapeAttribute(painting.title)}" />
+      <div><h4>${escapeHtml(painting.title)}</h4><p>${escapeHtml(painting.medium)}</p><p>Quantity: ${quantity}</p><button class="remove-item" data-remove-cart="${escapeAttribute(painting.id)}">Remove</button></div>
+      <b>${currency(painting.price * quantity)}</b>
+    </article>`).join('');
+}
+
+async function addToCart(id) {
+  const painting = state.paintings.find((item) => item.id === id);
+  if (!painting) return;
+  const existing = state.cart.find((item) => item.id === id);
+  if (existing) existing.quantity += 1;
+  else state.cart.push({ id, quantity: 1 });
+  saveCart();
+  if (state.token) {
+    try { await api('/api/cart', { method: 'POST', body: JSON.stringify({ id, quantity: existing ? existing.quantity : 1 }) }); } catch {}
+  }
+  openCart();
+  toast(`${painting.title} added to your cart.`);
+}
+
+async function removeFromCart(id) {
+  state.cart = state.cart.filter((item) => item.id !== id);
+  saveCart();
+  if (state.token) {
+    try { await api(`/api/cart/${id}`, { method: 'DELETE' }); } catch {}
+  }
+}
+
+async function syncCart() {
+  if (!state.token) return;
+  try {
+    const serverCart = await api('/api/cart/sync', { method: 'PUT', body: JSON.stringify({ cart: state.cart }) });
+    state.cart = serverCart;
+    saveCart();
+  } catch {}
+}
+
+function renderProducts() {
+  const grid = $('#product-grid');
+  if (!state.paintings.length) {
+    grid.innerHTML = '<p class="loader">New original work is on its way. Please check back soon.</p>';
+    return;
+  }
+  let filtered = state.paintings;
+  if (state.filters.search) {
+    const term = state.filters.search.toLowerCase();
+    filtered = filtered.filter(p => p.title.toLowerCase().includes(term) || p.description.toLowerCase().includes(term) || (p.artistName && p.artistName.toLowerCase().includes(term)));
+  }
+  if (state.filters.medium) {
+    filtered = filtered.filter(p => p.medium === state.filters.medium);
+  }
+  if (state.filters.price) {
+    filtered = filtered.filter(p => {
+      if (state.filters.price === 'under5000') return p.price < 5000;
+      if (state.filters.price === '5000-10000') return p.price >= 5000 && p.price <= 10000;
+      if (state.filters.price === 'over10000') return p.price > 10000;
+      return true;
+    });
+  }
+
+  if (!filtered.length) {
+    grid.innerHTML = '<p class="loader" style="grid-column: 1 / -1;">No paintings found matching your criteria.</p>';
+    return;
+  }
+
+  grid.innerHTML = filtered.map((painting) => `
+    <article class="product-card">
+      <button class="product-image" data-product-detail="${escapeAttribute(painting.id)}" aria-label="View ${escapeAttribute(painting.title)}">
+        <img src="${escapeAttribute(painting.image)}" ${imageStyle(painting.position)} alt="${escapeAttribute(painting.title)}" />
+        <span class="product-category">${escapeHtml(painting.category)}</span>
+      </button>
+      <div class="product-info"><h3>${escapeHtml(painting.title)}</h3><b>${currency(painting.price)}</b><p>${escapeHtml(painting.size)} · ${escapeHtml(painting.medium)}</p><button class="product-add" data-add-cart="${escapeAttribute(painting.id)}">Add to cart +</button></div>
+    </article>`).join('');
+}
+
+function showProduct(id) {
+  const painting = state.paintings.find((item) => item.id === id);
+  if (!painting) return;
+  const whatsappText = encodeURIComponent(`Hi Rohane's Art Center, I'm interested in buying "${painting.title}" (${currency(painting.price)}). Please let me know if it's still available.`);
+  $('.product-detail').innerHTML = `
+    <div class="product-detail-image"><img src="${escapeAttribute(painting.image)}" ${imageStyle(painting.position)} alt="${escapeAttribute(painting.title)}" /></div>
+    <div class="product-detail-copy"><p class="eyebrow"><span class="brush-dot"></span> Original ${escapeHtml(painting.category)}</p><h3>${escapeHtml(painting.title)}</h3><p>By ${escapeHtml(painting.artistName)}</p><p>${escapeHtml(painting.description)}</p><div class="product-meta"><div><span>Medium</span><b>${escapeHtml(painting.medium)}</b></div><div><span>Size</span><b>${escapeHtml(painting.size)}</b></div></div><p class="product-price" style="margin-bottom: 5px;">${currency(painting.price)}</p><p style="color: var(--coral); font-weight: 800; font-size: 13px; margin-bottom: 25px;">Only 1 available</p><button class="button button-dark" data-add-cart="${escapeAttribute(painting.id)}">Add to collection <span>↗</span></button><a class="button button-whatsapp" style="margin-top: 10px; display: flex; text-decoration: none;" href="https://wa.me/919619955782?text=${whatsappText}" target="_blank" rel="noreferrer" id="chat-to-buy-${escapeAttribute(painting.id)}"><span style="font-size:20px;">💬</span> Chat to Buy <span>↗</span></a></div>`;
+  openModal('product-modal');
+}
+
+
+function showGallery() {
+  $('.full-gallery').innerHTML = galleryItems.map((item) => `
+    <article class="gallery-card"><img src="${item.image}" ${imageStyle(item.position)} alt="${escapeAttribute(item.title)}" /><p>${escapeHtml(item.title)}<br /><small>${escapeHtml(item.label)}</small></p></article>`).join('');
+  openModal('gallery-modal');
+}
+
+function openAuth(mode = 'login') {
+  state.authMode = mode;
+  const box = $('.auth-modal-box');
+  box.classList.toggle('signup', mode === 'signup');
+  $('.auth-title').textContent = mode === 'signup' ? 'Join our art circle' : 'Welcome back';
+  $('.auth-subtitle').textContent = mode === 'signup' ? 'Create an account to follow your orders and enquiries.' : 'Sign in to follow your orders and enquiries.';
+  $('.auth-form button').innerHTML = `${mode === 'signup' ? 'Create account' : 'Sign in'} <span>↗</span>`;
+  $('.auth-switch').innerHTML = mode === 'signup'
+    ? 'Already have an account? <button data-toggle-auth="login">Sign in</button>'
+    : 'New here? <button data-toggle-auth="signup">Create an account</button>';
+  $('.auth-form').reset();
+  openModal('auth-modal');
+}
+
+function userLabel() {
+  const button = $('.account-button');
+  if (!button) return;
+  if (!state.user) { button.textContent = 'Sign in'; return; }
+  button.textContent = state.user.role === 'admin' ? 'Studio dashboard' : 'My account';
+}
+
+async function loadUser() {
+  if (!state.token) return;
+  try {
+    const data = await api('/api/auth/me');
+    state.user = data.user;
+    userLabel();
+    await syncCart();
+  } catch {
+    state.token = ''; state.user = null; localStorage.removeItem('rac-token'); userLabel();
+  }
+}
+
+function profileFor(service) { return serviceProfiles[service] || serviceProfiles['Custom painting']; }
+
+function fieldMarkup([name, label, type, choices]) {
+  const full = type === 'textarea' || type === 'file' ? ' full' : '';
+  const safeName = escapeAttribute(name);
+  if (type === 'textarea') return `<label class="${full}">${escapeHtml(label)}<textarea name="${safeName}" data-detail="${safeName}" ${name === 'message' ? 'required' : ''}></textarea></label>`;
+  if (type === 'select') return `<label>${escapeHtml(label)}<select name="${safeName}" data-detail="${safeName}" required><option value="">Select one</option>${choices.map((choice) => `<option>${escapeHtml(choice)}</option>`).join('')}</select></label>`;
+  if (type === 'file') return `<label class="file-label${full}">${escapeHtml(label)}<input type="file" name="${safeName}" data-file="${safeName}" accept="image/*" /></label>`;
+  return `<label>${escapeHtml(label)}<input type="${type}" name="${safeName}" data-detail="${safeName}" ${name === 'message' ? 'required' : ''} /></label>`;
+}
+
+function openService(service) {
+  state.selectedService = service;
+  const profile = profileFor(service);
+  const titles = {
+    'Painting classes': 'Painting Classes Enquiry',
+    'Custom portrait': 'Custom Portrait Enquiry',
+    'Wall mural': 'Wall / Mural Painting Enquiry',
+    'Idol painting': 'Idol Painting Enquiry',
+    'Custom painting': 'Custom Painting Request',
+  };
+  $('.service-form-title').textContent = titles[service] || service;
+  $('.service-form-intro').textContent = profile.intro;
+  $('.service-form').innerHTML = `
+    <label>Your name<input name="name" required autocomplete="name" /></label>
+    <label>Phone number<input name="phone" required type="tel" autocomplete="tel" /></label>
+    <label class="full">Email address<input name="email" type="email" autocomplete="email" /></label>
+    ${profile.fields.map(fieldMarkup).join('')}
+    <p class="form-disclaimer">We use these details only to reply to this enquiry. Our studio will contact you personally.</p>
+    <button class="button button-dark" type="submit">Send enquiry <span>↗</span></button>`;
+  openModal('service-modal');
+}
+
+
+function readAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    if (!file) { resolve(''); return; }
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('We could not read that image. Please try another image.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function submitService(form) {
+  const submit = $('button[type="submit"]', form);
+  submit.disabled = true; submit.textContent = 'Sending…';
+  try {
+    const data = new FormData(form);
+    const details = {};
+    $$('[data-detail]', form).forEach((input) => { details[input.name] = input.value.trim(); });
+    const imageInput = $('[data-file]', form);
+    const referenceImage = imageInput?.files?.[0] ? await readAsDataUrl(imageInput.files[0]) : '';
+    await api('/api/enquiries', { method: 'POST', body: JSON.stringify({ service: state.selectedService, name: data.get('name'), phone: data.get('phone'), email: data.get('email'), details, referenceImage }) });
+    closeModals();
+    toast('Your enquiry is with us. We’ll be in touch soon!');
+  } catch (error) {
+    toast(error.message, true);
+  } finally {
+    submit.disabled = false; submit.innerHTML = 'Send enquiry <span>↗</span>';
+  }
+}
+
+async function submitQuickEnquiry(form) {
+  const submit = $('button[type="submit"]', form);
+  submit.disabled = true;
+  submit.textContent = 'Sending…';
+  try {
+    const data = new FormData(form);
+    await api('/api/enquiries', {
+      method: 'POST',
+      body: JSON.stringify({
+        service: data.get('service'),
+        name: data.get('name'),
+        phone: data.get('phone'),
+        email: data.get('email'),
+        details: { message: data.get('message') }
+      })
+    });
+    form.reset();
+    toast('Your enquiry is with us. We’ll get back to you soon!');
+  } catch (error) {
+    toast(error.message, true);
+  } finally {
+    submit.disabled = false;
+    submit.innerHTML = 'Send enquiry <span>→</span>';
+  }
+}
+
+async function submitAuth(form) {
+  const button = $('button[type="submit"]', form);
+  button.disabled = true;
+  try {
+    const formData = new FormData(form);
+    const payload = { email: formData.get('email'), password: formData.get('password') };
+    if (state.authMode === 'signup') {
+      payload.name = formData.get('name');
+      if (formData.get('applyAsArtist')) payload.applyAsArtist = true;
+    }
+    const data = await api(`/api/auth/${state.authMode === 'signup' ? 'signup' : 'login'}`, { method: 'POST', body: JSON.stringify(payload) });
+    state.token = data.token; state.user = data.user; localStorage.setItem('rac-token', data.token); userLabel(); closeModals();
+    await syncCart();
+    if (state.user.role === 'admin') {
+      // Redirect admin straight to the dedicated studio dashboard
+      window.location.href = '/admin';
+      return;
+    }
+    toast('Welcome to Rohane’s Art Center.');
+    if (location.hash === '#dashboard') renderDashboard();
+  } catch (error) {
+    toast(error.message, true);
+  } finally { button.disabled = false; }
+}
+
+function detailList(details) {
+  return Object.entries(details || {}).filter(([, value]) => value).map(([key, value]) => `<small><b>${escapeHtml(key.replace(/([A-Z])/g, ' $1'))}:</b> ${escapeHtml(value)}</small>`).join('<br />') || '<small>No extra details</small>';
+}
+
+async function renderDashboard() {
+  const dashboard = $('#dashboard');
+  const site = $('#site-content');
+  if (!state.user) {
+    location.hash = '#home';
+    toast('Please sign in to view your dashboard.');
+    openAuth();
+    return;
+  }
+  site.hidden = true; $('footer').hidden = true; dashboard.hidden = false;
+  $('.dashboard-welcome').textContent = `Hello, ${state.user.name.split(' ')[0]}`;
+  const main = $('.dashboard-main');
+  if (state.user.role === 'admin') {
+    let enquiries = [], orders = [], pendingArtists = [], auditLogs = [], allUsers = [];
+    try {
+      [enquiries, orders] = await Promise.all([api('/api/admin/enquiries'), api('/api/admin/orders')]);
+      if (state.dashboardTab === 'artists') pendingArtists = await api('/api/admin/artists/pending');
+      if (state.dashboardTab === 'audit') auditLogs = await api('/api/admin/audit_logs');
+      if (state.dashboardTab === 'users') allUsers = await api('/api/admin/users');
+    } catch (error) { toast(error.message, true); }
+    main.innerHTML = adminDashboardMarkup(enquiries, orders, pendingArtists, auditLogs, allUsers);
+  } else {
+    let enquiries = [], orders = [];
+    try { [enquiries, orders] = await Promise.all([api('/api/enquiries/mine'), api('/api/orders/mine')]); } catch (error) { toast(error.message, true); }
+    main.innerHTML = customerDashboardMarkup(enquiries, orders);
+  }
+}
+
+function adminDashboardMarkup(enquiries, orders, pendingArtists, auditLogs, allUsers = []) {
+  const grouped = Object.fromEntries(Object.keys(serviceProfiles).map((service) => [service, enquiries.filter((item) => item.service === service)]));
+  const tab = state.dashboardTab;
+  const tabs = [
+    ['overview', 'Overview'],
+    ['paintings', 'Canvas paintings'],
+    ['enquiries', 'All enquiries'],
+    ...Object.keys(grouped).map((service) => [`service:${service}`, service]),
+    ['orders', 'Orders'],
+    ['artists', 'Pending Artists'],
+    ['users', 'Manage Users'],
+    ['audit', 'Audit Logs']
+  ];
+  let panel = '';
+  if (tab === 'paintings') panel = adminPaintingsMarkup();
+  else if (tab === 'orders') panel = adminOrdersTableMarkup(orders);
+  else if (tab === 'artists') panel = pendingArtistsMarkup(pendingArtists);
+  else if (tab === 'audit') panel = auditLogsMarkup(auditLogs);
+  else if (tab === 'users') panel = adminUsersMarkup(allUsers);
+  else if (tab === 'enquiries') panel = enquiriesTableMarkup(enquiries);
+  else if (tab.startsWith('service:')) panel = enquiriesTableMarkup(grouped[tab.slice(8)] || []);
+  else panel = `<div class="dashboard-panel"><div class="dashboard-panel-heading"><h2>At a glance</h2></div><div class="summary-grid"><div class="summary-card"><span>New enquiries</span><b>${enquiries.length}</b><small>Across every service</small></div><div class="summary-card"><span>Canvas pieces</span><b>${state.paintings.length}</b><small>Available in the shop</small></div><div class="summary-card"><span>WhatsApp orders</span><b>${orders.length}</b><small>Ready to follow up</small></div></div><p class="dashboard-note">Use the tabs to manage original paintings and follow up on requests. Your customer data stays behind the protected admin API.</p></div>`;
+  return `<p class="eyebrow"><span class="brush-dot"></span> Studio administration</p><h1>Good to see you,<br /><i>artist.</i></h1><p>Manage the collection, enquiries and orders from one place.</p><nav class="dashboard-tabs">${tabs.map(([value, label]) => `<button data-dashboard-tab="${escapeAttribute(value)}" class="${tab === value ? 'active' : ''}">${escapeHtml(label)}${value.startsWith('service:') ? ` (${grouped[value.slice(8)].length})` : ''}</button>`).join('')}</nav>${panel}`;
+}
+
+function adminOrdersTableMarkup(orders) {
+  if (!orders.length) return '<p class="dashboard-empty">No mock checkout orders yet.</p>';
+  return `<div class="dashboard-table-wrap"><table class="dashboard-table"><thead><tr><th>Order</th><th>When</th><th>Paintings</th><th>Total</th><th>Status</th><th>Actions</th></tr></thead><tbody>${orders.map((order) => `<tr><td><b>${escapeHtml(order.id.slice(-8).toUpperCase())}</b></td><td><small>${dateText(order.createdAt)}</small></td><td>${order.items.map((item) => `<b>${escapeHtml(item.title)} × ${item.quantity}</b>`).join('')}</td><td>${currency(order.total)}</td><td><span class="badge">${escapeHtml(order.status)}</span></td><td>${order.status !== 'Refunded' ? `<button class="small-button" data-refund-order="${escapeAttribute(order.id)}">Mark Refunded</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+function pendingArtistsMarkup(artists) {
+  if (!artists || !artists.length) return '<p class="dashboard-empty">No pending artist applications.</p>';
+  return `<div class="dashboard-table-wrap"><table class="dashboard-table"><thead><tr><th>Artist Name</th><th>Applied</th><th>Status</th><th>Actions</th></tr></thead><tbody>${artists.map((artist) => `<tr><td><b>${escapeHtml(artist.name)}</b></td><td><small>${dateText(artist.created_at)}</small></td><td><span class="badge">${escapeHtml(artist.status)}</span></td><td><div class="dashboard-actions"><button class="small-button" data-approve-artist="${escapeAttribute(artist.id)}">Approve</button><button class="small-button" data-reject-artist="${escapeAttribute(artist.id)}">Reject</button></div></td></tr>`).join('')}</tbody></table></div>`;
+}
+
+function auditLogsMarkup(logs) {
+  if (!logs || !logs.length) return '<p class="dashboard-empty">No audit logs available.</p>';
+  return `<div class="dashboard-table-wrap"><table class="dashboard-table"><thead><tr><th>When</th><th>Admin</th><th>Action</th></tr></thead><tbody>${logs.map((log) => `<tr><td><small>${dateText(log.created_at)}</small></td><td><b>${escapeHtml(log.profiles?.name || 'Unknown')}</b></td><td>${escapeHtml(log.action)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+function adminUsersMarkup(users) {
+  if (!users || !users.length) return '<p class="dashboard-empty">No users found.</p>';
+  const roleOptions = (currentRole, userId) => ['customer', 'artist', 'admin'].map(r =>
+    `<option value="${r}" ${r === currentRole ? 'selected' : ''}>${r}</option>`
+  ).join('');
+  const statusOptions = (currentStatus) => ['active', 'pending', 'rejected'].map(s =>
+    `<option value="${s}" ${s === currentStatus ? 'selected' : ''}>${s}</option>`
+  ).join('');
+  return `<div class="dashboard-panel"><div class="dashboard-panel-heading"><h2>All Users</h2><span class="badge">${users.length} total</span></div><div class="dashboard-table-wrap"><table class="dashboard-table"><thead><tr><th>Name</th><th>Email</th><th>Joined</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead><tbody>${users.map(u => `<tr><td><b>${escapeHtml(u.name || '—')}</b></td><td><small>${escapeHtml(u.email)}</small></td><td><small>${dateText(u.created_at)}</small></td><td><span class="badge">${escapeHtml(u.role)}</span></td><td><span class="badge badge-status-${escapeAttribute(u.status)}">${escapeHtml(u.status)}</span></td><td><div class="dashboard-actions" style="gap:6px;flex-wrap:wrap;"><select class="small-select" data-change-role="${escapeAttribute(u.id)}">${roleOptions(u.role, u.id)}</select><button class="small-button" data-apply-role="${escapeAttribute(u.id)}">Set role</button><select class="small-select" data-change-status="${escapeAttribute(u.id)}">${statusOptions(u.status)}</select><button class="small-button" data-apply-status="${escapeAttribute(u.id)}">Set status</button></div></td></tr>`).join('')}</tbody></table></div></div>`;
+}
+
+async function changeUserRole(userId) {
+  const sel = $(`[data-change-role="${userId}"]`);
+  if (!sel) return;
+  const role = sel.value;
+  try {
+    await api(`/api/admin/users/${userId}/role`, { method: 'PATCH', body: JSON.stringify({ role }) });
+    toast(`Role updated to ${role}.`);
+    state.dashboardTab = 'users';
+    renderDashboard();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function changeUserStatus(userId) {
+  const sel = $(`[data-change-status="${userId}"]`);
+  if (!sel) return;
+  const status = sel.value;
+  try {
+    await api(`/api/admin/users/${userId}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
+    toast(`Status updated to ${status}.`);
+    state.dashboardTab = 'users';
+    renderDashboard();
+  } catch (e) { toast(e.message, true); }
+}
+
+function customerDashboardMarkup(enquiries, orders) {
+  return `<p class="eyebrow"><span class="brush-dot"></span> Your art circle</p><h1>Hello, <i>${escapeHtml(state.user.name.split(' ')[0])}.</i></h1><p>Here are your recent enquiries and mock canvas orders.</p><div class="dashboard-tabs"><button class="active">My activity</button></div><div class="dashboard-panel"><div class="dashboard-panel-heading"><h2>Your enquiries</h2><button class="button button-line" data-open-service="Custom painting">New enquiry</button></div>${enquiriesTableMarkup(enquiries)}<div class="dashboard-panel-heading orders-heading"><h2>Your canvas orders</h2></div>${ordersTableMarkup(orders)}</div>`;
+}
+
+function adminPaintingsMarkup() {
+  return `<div class="dashboard-panel"><div class="dashboard-panel-heading"><h2>Canvas paintings</h2><span class="badge">${state.paintings.length} in shop</span></div><form class="admin-form" id="painting-form"><input type="hidden" name="id" /><label>Painting title<input name="title" required /></label><label>Price (₹)<input name="price" required type="number" min="0" /></label><label>Size<input name="size" required placeholder="e.g. 18 × 24 in" /></label><label>Medium<input name="medium" required placeholder="e.g. Acrylic on canvas" /></label><label>Category<input name="category" required placeholder="e.g. Still life" /></label><label>Image crop position<input name="position" placeholder="e.g. 50% 50%" /></label><label class="full">Description<textarea name="description" required></textarea></label><label class="full">Painting image<input name="imageFile" type="file" accept="image/*" /><input name="image" type="hidden" /></label><button class="button button-dark" type="submit">Save painting <span>↗</span></button></form><div class="dashboard-table-wrap"><table class="dashboard-table"><thead><tr><th>Painting</th><th>Details</th><th>Price</th><th></th></tr></thead><tbody>${state.paintings.map((painting) => `<tr><td><b>${escapeHtml(painting.title)}</b><small>${escapeHtml(painting.category)}</small></td><td>${escapeHtml(painting.size)}<br /><small>${escapeHtml(painting.medium)}</small></td><td>${currency(painting.price)}</td><td><div class="dashboard-actions"><button class="small-button" data-edit-painting="${escapeAttribute(painting.id)}">Edit</button><button class="small-button" data-delete-painting="${escapeAttribute(painting.id)}">Delete</button></div></td></tr>`).join('')}</tbody></table></div></div>`;
+}
+
+function enquiriesTableMarkup(enquiries) {
+  if (!enquiries.length) return '<p class="dashboard-empty">No enquiries yet. New messages will appear here.</p>';
+  return `<div class="dashboard-table-wrap"><table class="dashboard-table"><thead><tr><th>When</th><th>Service</th><th>Person</th><th>Request</th><th>Status</th>${state.user.role === 'admin' ? '<th>Actions</th>' : ''}</tr></thead><tbody>${enquiries.map((item) => `<tr><td><small>${dateText(item.createdAt)}</small></td><td><b>${escapeHtml(item.service)}</b></td><td><b>${escapeHtml(item.name)}</b><small>${escapeHtml(item.phone)}<br />${escapeHtml(item.email)}</small></td><td>${detailList(item.details)}${item.referenceImage ? `<br /><small><a href="${escapeAttribute(item.referenceImage)}" target="_blank">View reference</a></small>` : ''}</td><td><span class="badge">${escapeHtml(item.status)}</span></td>${state.user.role === 'admin' ? `<td><div class="dashboard-actions">${item.status !== 'Contacted' && item.status !== 'Closed' ? `<button class="small-button" data-status-enquiry="${escapeAttribute(item.id)}" data-type="${escapeAttribute(item.service)}" data-status="Contacted">Mark Contacted</button>` : ''}${item.status !== 'Closed' ? `<button class="small-button" data-status-enquiry="${escapeAttribute(item.id)}" data-type="${escapeAttribute(item.service)}" data-status="Closed">Mark Closed</button>` : ''}</div></td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+}
+
+async function updateEnquiryStatus(type, id, status) {
+  try {
+    await api(`/api/admin/enquiries/${encodeURIComponent(type)}/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+    toast(`Enquiry marked as ${status}.`);
+    renderDashboard();
+  } catch(e) { toast(e.message, true); }
+}
+
+function ordersTableMarkup(orders) {
+  if (!orders.length) return '<p class="dashboard-empty">No mock checkout orders yet.</p>';
+  return `<div class="dashboard-table-wrap"><table class="dashboard-table"><thead><tr><th>Order</th><th>When</th><th>Paintings</th><th>Total</th><th>Status</th></tr></thead><tbody>${orders.map((order) => `<tr><td><b>${escapeHtml(order.id.slice(-8).toUpperCase())}</b></td><td><small>${dateText(order.createdAt)}</small></td><td>${order.items.map((item) => `<b>${escapeHtml(item.title)} × ${item.quantity}</b><br />`).join('')}</td><td>${currency(order.total)}</td><td><span class="badge">${escapeHtml(order.status)}</span></td></tr>`).join('')}</tbody></table></div>`;
+}
+
+function leaveDashboard() {
+  location.hash = '#home';
+  $('#dashboard').hidden = true; $('#site-content').hidden = false; $('footer').hidden = false;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function savePainting(form) {
+  const button = $('button[type="submit"]', form);
+  button.disabled = true;
+  try {
+    const data = Object.fromEntries(new FormData(form));
+    const file = $('[name="imageFile"]', form).files[0];
+    if (file) data.image = await readAsDataUrl(file);
+    delete data.imageFile;
+    const existing = data.id;
+    const painting = await api(existing ? `/api/admin/paintings/${existing}` : '/api/admin/paintings', { method: existing ? 'PATCH' : 'POST', body: JSON.stringify(data) });
+    const index = state.paintings.findIndex((item) => item.id === painting.id);
+    if (index > -1) state.paintings[index] = painting; else state.paintings.unshift(painting);
+    renderProducts(); saveCart(); state.dashboardTab = 'paintings'; renderDashboard(); toast('Painting saved in the shop.');
+  } catch (error) { toast(error.message, true); } finally { button.disabled = false; }
+}
+
+async function deletePainting(id) {
+  const painting = state.paintings.find((item) => item.id === id);
+  if (!painting || !confirm(`Remove “${painting.title}” from the shop?`)) return;
+  try {
+    await api(`/api/admin/paintings/${id}`, { method: 'DELETE' });
+    state.paintings = state.paintings.filter((item) => item.id !== id); state.cart = state.cart.filter((item) => item.id !== id); renderProducts(); saveCart(); renderDashboard(); toast('Painting removed from the shop.');
+  } catch (error) { toast(error.message, true); }
+}
+
+function editPainting(id) {
+  const painting = state.paintings.find((item) => item.id === id);
+  const form = $('#painting-form');
+  if (!painting || !form) return;
+  Object.entries(painting).forEach(([key, value]) => { const input = $(`[name="${key}"]`, form); if (input) input.value = value; });
+  form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function approveArtist(id) {
+  if (!confirm('Approve this artist application?')) return;
+  try { await api(`/api/admin/artists/${id}/approve`, { method: 'POST' }); toast('Artist approved.'); renderDashboard(); } catch(e) { toast(e.message, true); }
+}
+
+async function rejectArtist(id) {
+  if (!confirm('Reject this artist application?')) return;
+  try { await api(`/api/admin/artists/${id}/reject`, { method: 'POST' }); toast('Artist rejected.'); renderDashboard(); } catch(e) { toast(e.message, true); }
+}
+
+async function refundOrder(id) {
+  if (!confirm('Mark this order as refunded?')) return;
+  try { await api(`/api/admin/orders/${id}/refund`, { method: 'PATCH' }); toast('Order marked as refunded.'); renderDashboard(); } catch(e) { toast(e.message, true); }
+}
+
+async function checkout() {
+  if (!state.cart.length) { toast('Your cart is empty.'); return; }
+
+  const items = cartItems();
+  if (!items.length) { toast('Your cart is empty.'); return; }
+
+  // Build a detailed WhatsApp message
+  const lines = [];
+  lines.push('🎨 *Order from Rohane’s Art Center*');
+  lines.push('');
+  items.forEach(({ painting, quantity }) => {
+    lines.push(`• *${painting.title}*`);
+    if (painting.medium) lines.push(`  Medium: ${painting.medium}`);
+    if (painting.size) lines.push(`  Size: ${painting.size}`);
+    lines.push(`  Price: ${currency(painting.price)} × ${quantity} = ${currency(painting.price * quantity)}`);
+  });
+  const total = items.reduce((sum, { painting, quantity }) => sum + painting.price * quantity, 0);
+  lines.push('');
+  lines.push(`💰 *Total: ${currency(total)}*`);
+  lines.push('');
+  lines.push('Please confirm availability and share payment details. Thank you!');
+
+  const waText = encodeURIComponent(lines.join('\n'));
+  window.open(`https://wa.me/919619955782?text=${waText}`, '_blank', 'noreferrer');
+
+  // Also record in Supabase if signed in
+  if (state.user) {
+    try {
+      await api('/api/orders', { method: 'POST', body: JSON.stringify({ items: state.cart }) });
+      state.cart = []; saveCart();
+      $('.cart-bottom').style.display = 'none';
+      $('.cart-success').style.display = 'block';
+    } catch { /* order record failed silently — WhatsApp message already sent */ }
+  }
+}
+
+function bindEvents() {
+  document.addEventListener('click', async (event) => {
+    const add = event.target.closest('[data-add-cart]');
+    if (add) { addToCart(add.dataset.addCart); return; }
+    const detail = event.target.closest('[data-product-detail]');
+    if (detail) { showProduct(detail.dataset.productDetail); return; }
+    const remove = event.target.closest('[data-remove-cart]');
+    if (remove) { removeFromCart(remove.dataset.removeCart); return; }
+    const service = event.target.closest('[data-open-service]');
+    if (service) { openService(service.dataset.openService); return; }
+    if (event.target.closest('[data-open-gallery]')) { showGallery(); return; }
+    if (event.target.closest('[data-open-cart]')) { openCart(); return; }
+    if (event.target.closest('[data-close-cart]') || event.target.closest('[data-close-overlay]')) { closeCart(); return; }
+    if (event.target.closest('[data-close-modal]')) { closeModals(); return; }
+    const auth = event.target.closest('[data-open-auth]');
+    if (auth) {
+      if (state.user) {
+        if (state.user.role === 'admin') window.location.href = '/admin';
+        else location.hash = '#dashboard';
+      } else {
+        openAuth();
+      }
+      return;
+    }
+    const authSwitch = event.target.closest('[data-toggle-auth]');
+    if (authSwitch) { openAuth(authSwitch.dataset.toggleAuth); return; }
+    const tab = event.target.closest('[data-dashboard-tab]');
+    if (tab) { state.dashboardTab = tab.dataset.dashboardTab; renderDashboard(); return; }
+    const removePainting = event.target.closest('[data-delete-painting]');
+    if (removePainting) { deletePainting(removePainting.dataset.deletePainting); return; }
+    const edit = event.target.closest('[data-edit-painting]');
+    if (edit) { editPainting(edit.dataset.editPainting); return; }
+    
+    const approve = event.target.closest('[data-approve-artist]');
+    if (approve) { approveArtist(approve.dataset.approveArtist); return; }
+    const reject = event.target.closest('[data-reject-artist]');
+    if (reject) { rejectArtist(reject.dataset.rejectArtist); return; }
+    const refund = event.target.closest('[data-refund-order]');
+    if (refund) { refundOrder(refund.dataset.refundOrder); return; }
+    const statusEnquiry = event.target.closest('[data-status-enquiry]');
+    if (statusEnquiry) {
+      updateEnquiryStatus(statusEnquiry.dataset.type, statusEnquiry.dataset.statusEnquiry, statusEnquiry.dataset.status);
+      return;
+    }
+    const applyRole = event.target.closest('[data-apply-role]');
+    if (applyRole) { changeUserRole(applyRole.dataset.applyRole); return; }
+    const applyStatus = event.target.closest('[data-apply-status]');
+    if (applyStatus) { changeUserStatus(applyStatus.dataset.applyStatus); return; }
+
+    if (event.target.closest('.dashboard-exit')) { leaveDashboard(); return; }
+    if (event.target.closest('.cart-checkout')) { checkout(); return; }
+  });
+
+  const filterSearch = $('#filter-search');
+  const filterMedium = $('#filter-medium');
+  const filterPrice = $('#filter-price');
+  
+  if (filterSearch) filterSearch.addEventListener('input', (e) => { state.filters.search = e.target.value; renderProducts(); });
+  if (filterMedium) filterMedium.addEventListener('change', (e) => { state.filters.medium = e.target.value; renderProducts(); });
+  if (filterPrice) filterPrice.addEventListener('change', (e) => { state.filters.price = e.target.value; renderProducts(); });
+
+  document.addEventListener('submit', (event) => {
+    if (event.target.matches('.auth-form')) { event.preventDefault(); submitAuth(event.target); }
+    if (event.target.matches('.service-form')) { event.preventDefault(); submitService(event.target); }
+    if (event.target.matches('[data-quick-enquiry]')) { event.preventDefault(); submitQuickEnquiry(event.target); }
+    if (event.target.matches('#painting-form')) { event.preventDefault(); savePainting(event.target); }
+  });
+
+  $('[data-toggle-menu]').addEventListener('click', () => $('.primary-nav').classList.toggle('open'));
+  $$('.primary-nav a').forEach((link) => link.addEventListener('click', () => $('.primary-nav').classList.remove('open')));
+  window.addEventListener('scroll', () => $('.site-header').classList.toggle('scrolled', window.scrollY > 6), { passive: true });
+  window.addEventListener('hashchange', () => { if (location.hash === '#dashboard') renderDashboard(); else if (!$('#dashboard').hidden) leaveDashboard(); });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') { closeModals(); closeCart(); } });
+}
+
+function initReveal() {
+  // Animate .reveal elements only when they enter the viewport
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('revealed');
+          observer.unobserve(entry.target);
+        }
+      });
+    },
+    { threshold: 0.08 }
+  );
+  $$('.reveal').forEach((el) => {
+    el.classList.remove('revealed'); // reset in case of re-init
+    observer.observe(el);
+  });
+}
+
+function initScrollSpy() {
+  const sections = $$('section[id], header[id]');
+  const navLinks = $$('.primary-nav a[href^="#"]');
+  if (!sections.length || !navLinks.length) return;
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          const id = entry.target.id;
+          navLinks.forEach((link) => {
+            link.classList.toggle('active', link.getAttribute('href') === `#${id}`);
+          });
+        }
+      });
+    },
+    { rootMargin: '-40% 0px -55% 0px' }
+  );
+  sections.forEach((s) => observer.observe(s));
+}
+
+async function init() {
+  $('#year').textContent = new Date().getFullYear();
+  bindEvents();
+  initReveal();
+  initScrollSpy();
+  try { state.paintings = await api('/api/paintings'); renderProducts(); saveCart(); } catch (error) { $('#product-grid').innerHTML = '<p class="loader">The shop needs a moment. Please refresh the page.</p>'; toast(error.message, true); }
+  await loadUser();
+  if (location.hash === '#dashboard') renderDashboard();
+}
+
+init();

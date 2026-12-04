@@ -1,0 +1,876 @@
+/**
+ * Rohane's Art Center — Studio Admin Dashboard
+ * Standalone JS for /admin page
+ */
+
+// ── State ───────────────────────────────────────────────────
+const S = {
+  token:   localStorage.getItem('rac-token') || '',
+  user:    null,
+  tab:     'overview',
+  paintings: [],
+  enqFilter: 'all',
+};
+
+// ── Utilities ────────────────────────────────────────────────
+const $  = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+const currency = v =>
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(v);
+
+const dateMed = v =>
+  new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(v));
+
+const dateLong = v =>
+  new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(v));
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c])
+  );
+}
+
+let toastTimer;
+function toast(msg, isErr = false) {
+  const el = $('#admin-toast');
+  el.textContent = msg;
+  el.classList.toggle('err', isErr);
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3600);
+}
+
+async function api(path, opts = {}) {
+  const headers = { ...(opts.body ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers || {}) };
+  if (S.token) headers.Authorization = `Bearer ${S.token}`;
+  const res = await fetch(path, { ...opts, headers });
+  let data = {};
+  try { data = await res.json(); } catch {}
+  if (!res.ok) throw new Error(data.error || 'Something went wrong.');
+  return data;
+}
+
+function readDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload  = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Could not read image file.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function badgeClass(value) {
+  const map = {
+    new: 'b-new', contacted: 'b-contacted', closed: 'b-closed',
+    active: 'b-active', pending: 'b-pending', rejected: 'b-rejected',
+    admin: 'b-admin', artist: 'b-artist', customer: 'b-customer',
+    'payment received': 'b-paymentreceived', refunded: 'b-refunded',
+  };
+  return map[(value || '').toLowerCase()] || 'b-pending';
+}
+
+function avatar(name, size = 32, bg = 'var(--coral)') {
+  const letter = esc((name || '?')[0].toUpperCase());
+  return `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${bg};display:flex;align-items:center;justify-content:center;color:white;font-weight:800;font-size:${Math.round(size*0.4)}px;flex-shrink:0">${letter}</div>`;
+}
+
+// ── Auth ─────────────────────────────────────────────────────
+async function checkAuth() {
+  if (!S.token) { redirectHome(); return false; }
+  try {
+    const { user } = await api('/api/auth/me');
+    if (!user || user.role !== 'admin') { redirectHome(); return false; }
+    S.user = user;
+    const name = user.name || 'Admin';
+    $('#sb-avatar').textContent = (name[0] || 'A').toUpperCase();
+    $('#sb-name').textContent   = name;
+    return true;
+  } catch {
+    redirectHome();
+    return false;
+  }
+}
+
+function redirectHome() {
+  localStorage.removeItem('rac-token');
+  window.location.href = '/';
+}
+
+// ── Navigation ────────────────────────────────────────────────
+const TAB_LABELS = {
+  overview:  'Overview',
+  paintings: 'Canvas Paintings',
+  enquiries: 'Enquiries',
+  orders:    'Orders',
+  users:     'All Users',
+  artists:   'Pending Artists',
+  audit:     'Audit Log',
+};
+
+function setTab(tab) {
+  S.tab = tab;
+  $$('.sidebar-link').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tab));
+  $('#topbar-page').textContent = TAB_LABELS[tab] || tab;
+  // Close mobile sidebar
+  $('#admin-sidebar').classList.remove('open');
+  $('#sb-overlay').classList.remove('show');
+  renderTab();
+}
+
+async function renderTab() {
+  $('#admin-content').innerHTML = `<div class="loading">Loading…</div>`;
+  try {
+    switch (S.tab) {
+      case 'overview':  await renderOverview();  break;
+      case 'paintings': await renderPaintings(); break;
+      case 'enquiries': await renderEnquiries(); break;
+      case 'orders':    await renderOrders();    break;
+      case 'users':     await renderUsers();     break;
+      case 'artists':   await renderArtists();   break;
+      case 'audit':     await renderAudit();     break;
+    }
+  } catch (err) {
+    $('#admin-content').innerHTML = `<div class="empty">⚠ Failed to load: ${esc(err.message)}</div>`;
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+// OVERVIEW
+// ══════════════════════════════════════════════════════════════
+
+async function renderOverview() {
+  const [enquiries, orders, users] = await Promise.all([
+    api('/api/admin/enquiries'),
+    api('/api/admin/orders'),
+    api('/api/admin/users').catch(() => []),
+  ]);
+
+  const paintings    = S.paintings;
+  const newEnq       = enquiries.filter(e => e.status === 'New').length;
+  const orderValue   = orders.reduce((s, o) => s + (o.total || 0), 0);
+  const recentEnq    = [...enquiries].slice(0, 6);
+  const recentOrders = [...orders].slice(0, 6);
+
+  // Update sidebar badges
+  if (newEnq > 0) {
+    const badge = $('#enq-badge');
+    badge.textContent = newEnq;
+    badge.style.display = '';
+  }
+
+  $('#admin-content').innerHTML = `
+    <div class="sec-head">
+      <div>
+        <h2>Good to see you, ${esc(S.user?.name?.split(' ')[0] || 'Admin')}. 👋</h2>
+        <p>Here's what's happening at Rohane's Art Center right now.</p>
+      </div>
+    </div>
+
+    <div class="stat-grid">
+      <div class="stat-card sc-coral">
+        <div class="stat-icon-bg">✉</div>
+        <div class="stat-label">New enquiries</div>
+        <div class="stat-val">${newEnq}</div>
+        <div class="stat-sub">${enquiries.length} total across all services</div>
+      </div>
+      <div class="stat-card sc-navy">
+        <div class="stat-icon-bg">✦</div>
+        <div class="stat-label">Paintings in shop</div>
+        <div class="stat-val">${paintings.length}</div>
+        <div class="stat-sub">Canvas originals available</div>
+      </div>
+      <div class="stat-card sc-gold">
+        <div class="stat-icon-bg">☑</div>
+        <div class="stat-label">WhatsApp orders</div>
+        <div class="stat-val">${orders.length}</div>
+        <div class="stat-sub">${currency(orderValue)} total value</div>
+      </div>
+      <div class="stat-card sc-green">
+        <div class="stat-icon-bg">✿</div>
+        <div class="stat-label">Registered users</div>
+        <div class="stat-val">${users.length}</div>
+        <div class="stat-sub">Customers, artists &amp; admins</div>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="panel">
+        <div class="panel-hd">
+          <div>
+            <div class="panel-title">Recent Enquiries</div>
+            <div class="panel-sub">${newEnq} new awaiting response</div>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="setTab('enquiries')">View all →</button>
+        </div>
+        ${recentEnq.length ? `
+        <div class="panel-scroll">
+          <table class="dtable">
+            <thead><tr><th>Service</th><th>Person</th><th>Status</th><th>Date</th></tr></thead>
+            <tbody>
+              ${recentEnq.map(e => `
+                <tr>
+                  <td><strong>${esc(e.service)}</strong></td>
+                  <td>${esc(e.name)}<small>${esc(e.phone)}</small></td>
+                  <td><span class="badge ${badgeClass(e.status)}">${esc(e.status)}</span></td>
+                  <td><small>${dateMed(e.createdAt || e.created_at)}</small></td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>` : `<div class="empty" style="padding:36px">No enquiries yet.</div>`}
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">
+          <div>
+            <div class="panel-title">Recent Orders</div>
+            <div class="panel-sub">${currency(orderValue)} total revenue</div>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="setTab('orders')">View all →</button>
+        </div>
+        ${recentOrders.length ? `
+        <div class="panel-scroll">
+          <table class="dtable">
+            <thead><tr><th>Order</th><th>Paintings</th><th>Total</th><th>Status</th></tr></thead>
+            <tbody>
+              ${recentOrders.map(o => `
+                <tr>
+                  <td><strong>#${esc(o.id.slice(-6).toUpperCase())}</strong><small>${dateMed(o.createdAt || o.created_at)}</small></td>
+                  <td>${(o.items || []).map(i => `<small>${esc(i.title)}</small>`).join('<br>')}</td>
+                  <td><strong>${currency(o.total)}</strong></td>
+                  <td><span class="badge ${badgeClass(o.status)}">${esc(o.status)}</span></td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>` : `<div class="empty" style="padding:36px">No orders yet.</div>`}
+      </div>
+    </div>
+  `;
+}
+
+// ══════════════════════════════════════════════════════════════
+// PAINTINGS
+// ══════════════════════════════════════════════════════════════
+
+async function renderPaintings() {
+  const paintings = await api('/api/paintings');
+  S.paintings = paintings;
+
+  $('#admin-content').innerHTML = `
+    <div class="sec-head">
+      <div>
+        <h2>Canvas Paintings</h2>
+        <p>${paintings.length} painting${paintings.length !== 1 ? 's' : ''} in the shop right now</p>
+      </div>
+      <button class="btn btn-coral" id="add-painting-btn">+ Add painting</button>
+    </div>
+
+    <div class="panel">
+      ${paintings.length ? `
+      <div class="panel-scroll">
+        <table class="dtable">
+          <thead>
+            <tr>
+              <th style="width:68px">Image</th>
+              <th>Painting</th>
+              <th>Details</th>
+              <th>Price</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${paintings.map(p => `
+              <tr>
+                <td>
+                  <img class="thumb" src="${esc(p.image)}" alt="" loading="lazy" />
+                </td>
+                <td>
+                  <strong>${esc(p.title)}</strong>
+                  <small>${esc(p.category)}</small>
+                </td>
+                <td>
+                  ${esc(p.size)}
+                  <small>${esc(p.medium)}</small>
+                </td>
+                <td><strong>${currency(p.price)}</strong></td>
+                <td>
+                  <div class="act-row">
+                    <button class="act-btn" data-edit-p="${esc(p.id)}">Edit</button>
+                    <button class="act-btn danger" data-del-p="${esc(p.id)}">Delete</button>
+                  </div>
+                </td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>` : `<div class="empty">No paintings yet.<br/>Add your first canvas to the shop.</div>`}
+    </div>
+  `;
+
+  $('#add-painting-btn')?.addEventListener('click', () => openPaintingModal());
+}
+
+// ── Painting Modal ───────────────────────────────────────────
+
+function openPaintingModal(paintingId = null) {
+  const form    = $('#painting-form');
+  const preview = $('#pf-preview');
+
+  form.reset();
+  $('[name="id"]', form).value = '';
+  preview.classList.remove('show');
+  preview.src = '';
+
+  if (paintingId) {
+    const p = S.paintings.find(x => x.id === paintingId);
+    if (p) {
+      Object.entries(p).forEach(([k, v]) => {
+        const el = $(`[name="${k}"]`, form);
+        if (el) el.value = v;
+      });
+      preview.src = p.image;
+      preview.classList.add('show');
+    }
+    $('#pm-title').textContent = 'Edit painting';
+    $('#pm-sub').textContent   = 'Update the details below and click Save.';
+  } else {
+    $('#pm-title').textContent = 'Add new painting';
+    $('#pm-sub').textContent   = 'Fill in the details below. The painting will appear in the shop immediately.';
+  }
+
+  $('#painting-modal').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closePaintingModal() {
+  $('#painting-modal').classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+async function savePainting(form) {
+  const btn = $('#pm-submit');
+  btn.disabled = true;
+  btn.textContent = 'Saving…';
+
+  try {
+    const data = Object.fromEntries(new FormData(form));
+    const file = $('#pf-img').files[0];
+    if (file) data.image = await readDataUrl(file);
+    delete data.imageFile;
+
+    const existing = data.id;
+    const painting = await api(
+      existing ? `/api/admin/paintings/${existing}` : '/api/admin/paintings',
+      { method: existing ? 'PATCH' : 'POST', body: JSON.stringify(data) }
+    );
+
+    const idx = S.paintings.findIndex(p => p.id === painting.id);
+    if (idx > -1) S.paintings[idx] = painting; else S.paintings.unshift(painting);
+
+    closePaintingModal();
+    toast('Painting saved in the shop ✓');
+    await renderPaintings();
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Save painting →';
+  }
+}
+
+async function deletePainting(id) {
+  const p = S.paintings.find(x => x.id === id);
+  if (!p || !confirm(`Remove "${p.title}" from the shop? This cannot be undone.`)) return;
+  try {
+    await api(`/api/admin/paintings/${id}`, { method: 'DELETE' });
+    S.paintings = S.paintings.filter(x => x.id !== id);
+    toast('Painting removed from the shop.');
+    await renderPaintings();
+  } catch (err) { toast(err.message, true); }
+}
+
+// ══════════════════════════════════════════════════════════════
+// ENQUIRIES
+// ══════════════════════════════════════════════════════════════
+
+const SERVICES = [
+  'Painting classes', 'Custom portrait', 'Wall mural',
+  'Idol painting', 'Custom painting'
+];
+
+async function renderEnquiries() {
+  const all     = await api('/api/admin/enquiries');
+  const filter  = S.enqFilter;
+  const shown   = filter === 'all' ? all : all.filter(e => e.service === filter);
+  const newCount = all.filter(e => e.status === 'New').length;
+
+  const svcCounts = {};
+  all.forEach(e => { svcCounts[e.service] = (svcCounts[e.service] || 0) + 1; });
+
+  // Update sidebar badge
+  const badge = $('#enq-badge');
+  badge.textContent = newCount || '';
+  badge.style.display = newCount ? '' : 'none';
+
+  $('#admin-content').innerHTML = `
+    <div class="sec-head">
+      <div>
+        <h2>Enquiries</h2>
+        <p>${all.length} total · <b>${newCount} new</b> awaiting response</p>
+      </div>
+    </div>
+
+    <div class="filter-tabs">
+      <button class="ftab ${filter === 'all' ? 'active' : ''}" data-ef="all">All (${all.length})</button>
+      ${SERVICES.map(s =>
+        `<button class="ftab ${filter === s ? 'active' : ''}" data-ef="${esc(s)}">${esc(s)} (${svcCounts[s] || 0})</button>`
+      ).join('')}
+    </div>
+
+    <div class="panel">
+      ${shown.length ? `
+      <div class="panel-scroll">
+        <table class="dtable">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Service</th>
+              <th>Person</th>
+              <th>Details</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${shown.map(e => `
+              <tr>
+                <td><small>${dateMed(e.createdAt || e.created_at)}</small></td>
+                <td><strong>${esc(e.service)}</strong></td>
+                <td>
+                  <strong>${esc(e.name)}</strong>
+                  <small>${esc(e.phone)}</small>
+                  ${e.email ? `<small>${esc(e.email)}</small>` : ''}
+                </td>
+                <td style="max-width:190px">
+                  ${Object.entries(e.details || {})
+                    .filter(([,v]) => v)
+                    .slice(0, 3)
+                    .map(([k,v]) => `<small><b>${esc(k.replace(/([A-Z])/g,' $1'))}:</b> ${esc(String(v).slice(0, 70))}</small>`)
+                    .join('<br>') || '<small style="color:var(--muted)">—</small>'}
+                </td>
+                <td><span class="badge ${badgeClass(e.status)}">${esc(e.status)}</span></td>
+                <td>
+                  <div class="act-row">
+                    ${e.status !== 'Contacted' && e.status !== 'Closed'
+                      ? `<button class="act-btn" data-enq-id="${esc(e.id)}" data-enq-type="${esc(e.service)}" data-enq-val="Contacted">Contacted</button>`
+                      : ''}
+                    ${e.status !== 'Closed'
+                      ? `<button class="act-btn danger" data-enq-id="${esc(e.id)}" data-enq-type="${esc(e.service)}" data-enq-val="Closed">Close</button>`
+                      : ''}
+                  </div>
+                </td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>` : `<div class="empty">No enquiries match this filter.</div>`}
+    </div>
+  `;
+}
+
+async function updateEnquiryStatus(id, type, status) {
+  try {
+    await api(`/api/admin/enquiries/${encodeURIComponent(type)}/${id}`, {
+      method: 'PATCH', body: JSON.stringify({ status })
+    });
+    toast(`Marked as ${status} ✓`);
+    await renderEnquiries();
+  } catch (err) { toast(err.message, true); }
+}
+
+// ══════════════════════════════════════════════════════════════
+// ORDERS
+// ══════════════════════════════════════════════════════════════
+
+async function renderOrders() {
+  const orders = await api('/api/admin/orders');
+  const total  = orders.reduce((s, o) => s + (o.total || 0), 0);
+
+  $('#admin-content').innerHTML = `
+    <div class="sec-head">
+      <div>
+        <h2>WhatsApp Orders</h2>
+        <p>${orders.length} order${orders.length !== 1 ? 's' : ''} · ${currency(total)} total value</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      ${orders.length ? `
+      <div class="panel-scroll">
+        <table class="dtable">
+          <thead>
+            <tr>
+              <th>Order ID</th>
+              <th>Date</th>
+              <th>Paintings</th>
+              <th>Total</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${orders.map(o => `
+              <tr>
+                <td><strong>#${esc(o.id.slice(-8).toUpperCase())}</strong></td>
+                <td><small>${dateMed(o.createdAt || o.created_at)}</small></td>
+                <td>
+                  ${(o.items || []).map(i =>
+                    `<small><b>${esc(i.title)}</b> × ${i.quantity} — ${currency(i.price)}</small>`
+                  ).join('<br>')}
+                </td>
+                <td><strong>${currency(o.total)}</strong></td>
+                <td><span class="badge ${badgeClass(o.status)}">${esc(o.status)}</span></td>
+                <td>
+                  ${o.status !== 'Refunded'
+                    ? `<button class="act-btn danger" data-refund="${esc(o.id)}">Mark refunded</button>`
+                    : '<small style="color:var(--muted)">—</small>'}
+                </td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>` : `<div class="empty">No WhatsApp orders yet.<br/>They'll appear here when customers order via cart.</div>`}
+    </div>
+  `;
+}
+
+async function refundOrder(id) {
+  if (!confirm('Mark this order as refunded?')) return;
+  try {
+    await api(`/api/admin/orders/${id}/refund`, { method: 'PATCH' });
+    toast('Order marked as refunded ✓');
+    await renderOrders();
+  } catch (err) { toast(err.message, true); }
+}
+
+// ══════════════════════════════════════════════════════════════
+// USERS
+// ══════════════════════════════════════════════════════════════
+
+async function renderUsers() {
+  const users = await api('/api/admin/users');
+  const rc    = users.reduce((a, u) => { a[u.role] = (a[u.role] || 0) + 1; return a; }, {});
+
+  $('#admin-content').innerHTML = `
+    <div class="sec-head">
+      <div>
+        <h2>All Users</h2>
+        <p>${users.length} total · ${rc.admin || 0} admin · ${rc.artist || 0} artist${rc.artist !== 1 ? 's' : ''} · ${rc.customer || 0} customer${rc.customer !== 1 ? 's' : ''}</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      ${users.length ? `
+      <div class="panel-scroll">
+        <table class="dtable">
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Email</th>
+              <th>Joined</th>
+              <th>Role</th>
+              <th>Status</th>
+              <th>Change role</th>
+              <th>Change status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${users.map(u => `
+              <tr>
+                <td>
+                  <div style="display:flex;align-items:center;gap:10px">
+                    ${avatar(u.name, 32)}
+                    <strong>${esc(u.name || '—')}</strong>
+                  </div>
+                </td>
+                <td><small>${esc(u.email)}</small></td>
+                <td><small>${dateMed(u.created_at)}</small></td>
+                <td><span class="badge b-${esc(u.role)}">${esc(u.role)}</span></td>
+                <td><span class="badge b-${esc(u.status)}">${esc(u.status)}</span></td>
+                <td>
+                  <div class="act-row">
+                    <select class="isel" data-role-sel="${esc(u.id)}">
+                      ${['customer','artist','admin'].map(r =>
+                        `<option value="${r}" ${r===u.role?'selected':''}>${r}</option>`
+                      ).join('')}
+                    </select>
+                    <button class="act-btn primary" data-set-role="${esc(u.id)}">Set</button>
+                  </div>
+                </td>
+                <td>
+                  <div class="act-row">
+                    <select class="isel" data-status-sel="${esc(u.id)}">
+                      ${['active','pending','rejected'].map(s =>
+                        `<option value="${s}" ${s===u.status?'selected':''}>${s}</option>`
+                      ).join('')}
+                    </select>
+                    <button class="act-btn" data-set-status="${esc(u.id)}">Set</button>
+                  </div>
+                </td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>` : `<div class="empty">No users found.</div>`}
+    </div>
+  `;
+}
+
+async function setUserRole(userId) {
+  const sel = $(`[data-role-sel="${userId}"]`);
+  if (!sel) return;
+  try {
+    await api(`/api/admin/users/${userId}/role`, { method: 'PATCH', body: JSON.stringify({ role: sel.value }) });
+    toast(`Role set to "${sel.value}" ✓`);
+    await renderUsers();
+  } catch (err) { toast(err.message, true); }
+}
+
+async function setUserStatus(userId) {
+  const sel = $(`[data-status-sel="${userId}"]`);
+  if (!sel) return;
+  try {
+    await api(`/api/admin/users/${userId}/status`, { method: 'PATCH', body: JSON.stringify({ status: sel.value }) });
+    toast(`Status set to "${sel.value}" ✓`);
+    await renderUsers();
+  } catch (err) { toast(err.message, true); }
+}
+
+// ══════════════════════════════════════════════════════════════
+// PENDING ARTISTS
+// ══════════════════════════════════════════════════════════════
+
+async function renderArtists() {
+  const artists = await api('/api/admin/artists/pending');
+
+  // Update sidebar badge
+  const badge = $('#artist-badge');
+  badge.textContent = artists.length || '';
+  badge.style.display = artists.length ? '' : 'none';
+
+  $('#admin-content').innerHTML = `
+    <div class="sec-head">
+      <div>
+        <h2>Pending Artists</h2>
+        <p>${artists.length} application${artists.length !== 1 ? 's' : ''} waiting for your review</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      ${artists.length ? `
+      <div class="panel-scroll">
+        <table class="dtable">
+          <thead>
+            <tr><th>Artist</th><th>Applied</th><th>Status</th><th>Actions</th></tr>
+          </thead>
+          <tbody>
+            ${artists.map(a => `
+              <tr>
+                <td>
+                  <div style="display:flex;align-items:center;gap:10px">
+                    ${avatar(a.name, 32, 'var(--navy)')}
+                    <strong>${esc(a.name)}</strong>
+                  </div>
+                </td>
+                <td><small>${dateMed(a.created_at)}</small></td>
+                <td><span class="badge b-pending">pending</span></td>
+                <td>
+                  <div class="act-row">
+                    <button class="act-btn primary" data-approve="${esc(a.id)}">✓ Approve</button>
+                    <button class="act-btn danger"  data-reject="${esc(a.id)}">✕ Reject</button>
+                  </div>
+                </td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>` : `
+        <div class="empty">
+          All clear! ✓<br/>
+          No pending artist applications.
+        </div>`}
+    </div>
+  `;
+}
+
+async function approveArtist(id) {
+  if (!confirm('Approve this artist application?')) return;
+  try {
+    await api(`/api/admin/artists/${id}/approve`, { method: 'POST' });
+    toast('Artist approved ✓');
+    await renderArtists();
+  } catch (err) { toast(err.message, true); }
+}
+
+async function rejectArtist(id) {
+  if (!confirm('Reject this artist application?')) return;
+  try {
+    await api(`/api/admin/artists/${id}/reject`, { method: 'POST' });
+    toast('Artist rejected.');
+    await renderArtists();
+  } catch (err) { toast(err.message, true); }
+}
+
+// ══════════════════════════════════════════════════════════════
+// AUDIT LOG
+// ══════════════════════════════════════════════════════════════
+
+async function renderAudit() {
+  const logs = await api('/api/admin/audit_logs');
+
+  $('#admin-content').innerHTML = `
+    <div class="sec-head">
+      <div>
+        <h2>Audit Log</h2>
+        <p>${logs.length} admin action${logs.length !== 1 ? 's' : ''} recorded</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      ${logs.length ? `
+      <div class="panel-scroll">
+        <table class="dtable">
+          <thead>
+            <tr><th>When</th><th>Admin</th><th>Action</th><th>Target ID</th></tr>
+          </thead>
+          <tbody>
+            ${logs.map(l => `
+              <tr>
+                <td><small>${dateLong(l.created_at)}</small></td>
+                <td>
+                  <div style="display:flex;align-items:center;gap:8px">
+                    ${avatar(l.profiles?.name, 26, 'var(--navy)')}
+                    <strong>${esc(l.profiles?.name || 'Unknown')}</strong>
+                  </div>
+                </td>
+                <td>${esc(l.action)}</td>
+                <td><small style="font-family:monospace;font-size:10px;color:var(--muted)">${esc(l.target_id || '—')}</small></td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>` : `<div class="empty">No audit log entries yet.</div>`}
+    </div>
+  `;
+}
+
+// ══════════════════════════════════════════════════════════════
+// EVENT BINDING
+// ══════════════════════════════════════════════════════════════
+
+function bindEvents() {
+  // ── Sidebar nav links ──
+  $$('.sidebar-link').forEach(btn =>
+    btn.addEventListener('click', () => setTab(btn.dataset.tab))
+  );
+
+  // ── Mobile sidebar toggle ──
+  const sidebar  = $('#admin-sidebar');
+  const overlay  = $('#sb-overlay');
+  const toggle   = $('#sidebar-toggle');
+
+  function openSidebar()  { sidebar.classList.add('open'); overlay.classList.add('show'); }
+  function closeSidebar() { sidebar.classList.remove('open'); overlay.classList.remove('show'); }
+
+  toggle.addEventListener('click', () =>
+    sidebar.classList.contains('open') ? closeSidebar() : openSidebar()
+  );
+  overlay.addEventListener('click', closeSidebar);
+
+  // ── Sidebar buttons ──
+  $('#btn-back-site').addEventListener('click', () => window.location.href = '/');
+  $('#btn-logout').addEventListener('click', () => {
+    localStorage.removeItem('rac-token');
+    window.location.href = '/';
+  });
+
+  // ── Painting modal ──
+  $('#pm-close').addEventListener('click', closePaintingModal);
+  $('#pm-cancel').addEventListener('click', closePaintingModal);
+  $('#painting-modal').addEventListener('click', e => {
+    if (e.target === e.currentTarget) closePaintingModal();
+  });
+
+  // ── Image preview ──
+  $('#pf-img').addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const preview = $('#pf-preview');
+    preview.src = url;
+    preview.classList.add('show');
+  });
+
+  // ── Painting form submit ──
+  $('#painting-form').addEventListener('submit', e => {
+    e.preventDefault();
+    savePainting(e.target);
+  });
+
+  // ── Delegated clicks in the content area ──
+  $('#admin-content').addEventListener('click', async e => {
+    // Edit painting
+    const ep = e.target.closest('[data-edit-p]');
+    if (ep) { openPaintingModal(ep.dataset.editP); return; }
+
+    // Delete painting
+    const dp = e.target.closest('[data-del-p]');
+    if (dp) { deletePainting(dp.dataset.delP); return; }
+
+    // Enquiry filter tab
+    const ef = e.target.closest('[data-ef]');
+    if (ef) { S.enqFilter = ef.dataset.ef; await renderEnquiries(); return; }
+
+    // Enquiry status update
+    const enq = e.target.closest('[data-enq-id]');
+    if (enq) { updateEnquiryStatus(enq.dataset.enqId, enq.dataset.enqType, enq.dataset.enqVal); return; }
+
+    // Refund order
+    const rf = e.target.closest('[data-refund]');
+    if (rf) { refundOrder(rf.dataset.refund); return; }
+
+    // Set user role
+    const sr = e.target.closest('[data-set-role]');
+    if (sr) { setUserRole(sr.dataset.setRole); return; }
+
+    // Set user status
+    const ss = e.target.closest('[data-set-status]');
+    if (ss) { setUserStatus(ss.dataset.setStatus); return; }
+
+    // Approve artist
+    const ap = e.target.closest('[data-approve]');
+    if (ap) { approveArtist(ap.dataset.approve); return; }
+
+    // Reject artist
+    const rj = e.target.closest('[data-reject]');
+    if (rj) { rejectArtist(rj.dataset.reject); return; }
+
+    // Overview quick-nav buttons (onclick="setTab(...)")
+  });
+
+  // ── Keyboard ──
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closePaintingModal();
+  });
+}
+
+// ══════════════════════════════════════════════════════════════
+// INIT
+// ══════════════════════════════════════════════════════════════
+
+async function init() {
+  const ok = await checkAuth();
+  if (!ok) return;
+
+  // Pre-load paintings
+  try { S.paintings = await api('/api/paintings'); } catch {}
+
+  bindEvents();
+  setTab('overview');
+}
+
+init();

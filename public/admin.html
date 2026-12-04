@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Studio Admin · Rohane's Art Center</title>
+  <link rel="stylesheet" href="/admin.css" />
+</head>
+
+<body>
+
+  <!-- Mobile sidebar overlay -->
+  <div class="sb-overlay" id="sb-overlay"></div>
+
+  <!-- ══════════════════════════════════════════
+       SIDEBAR
+       ══════════════════════════════════════════ -->
+  <aside class="admin-sidebar" id="admin-sidebar">
+
+    <div class="sidebar-brand">
+      <img src="/assets/Logo.png" alt="" class="sidebar-logo" />
+      <div class="sidebar-brand-text">
+        <strong>Rohane's Art Center</strong>
+        <span>Studio Admin</span>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav" aria-label="Admin navigation">
+      <div class="nav-section-label">Dashboard</div>
+      <button class="sidebar-link active" data-tab="overview" id="tab-overview">
+        <i class="nav-ic">◈</i> Overview
+      </button>
+
+      <div class="nav-section-label">Manage</div>
+      <button class="sidebar-link" data-tab="paintings" id="tab-paintings">
+        <i class="nav-ic">✦</i> Canvas Paintings
+      </button>
+      <button class="sidebar-link" data-tab="enquiries" id="tab-enquiries">
+        <i class="nav-ic">✉</i> Enquiries
+        <span class="nav-badge" id="enq-badge" style="display:none"></span>
+      </button>
+      <button class="sidebar-link" data-tab="orders" id="tab-orders">
+        <i class="nav-ic">☑</i> Orders
+      </button>
+
+      <div class="nav-section-label">People</div>
+      <button class="sidebar-link" data-tab="users" id="tab-users">
+        <i class="nav-ic">✿</i> All Users
+      </button>
+      <button class="sidebar-link" data-tab="artists" id="tab-artists">
+        <i class="nav-ic">✎</i> Pending Artists
+        <span class="nav-badge" id="artist-badge" style="display:none"></span>
+      </button>
+
+      <div class="nav-section-label">System</div>
+      <button class="sidebar-link" data-tab="audit" id="tab-audit">
+        <i class="nav-ic">☰</i> Audit Log
+      </button>
+    </nav>
+
+    <div class="sidebar-bottom">
+      <div class="sidebar-user-chip">
+        <div class="sidebar-avatar" id="sb-avatar">A</div>
+        <div>
+          <div class="sidebar-user-name" id="sb-name">Admin</div>
+          <div class="sidebar-user-role">Studio Admin</div>
+        </div>
+      </div>
+      <button class="sidebar-btn" id="btn-back-site">
+        ← Back to site
+      </button>
+      <button class="sidebar-btn" id="btn-logout">
+        ⎋ &nbsp;Sign out
+      </button>
+    </div>
+
+  </aside>
+
+  <!-- ══════════════════════════════════════════
+       MAIN
+       ══════════════════════════════════════════ -->
+  <main class="admin-main">
+
+    <!-- Top Bar -->
+    <header class="admin-topbar">
+      <div class="topbar-left">
+        <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+        <div class="topbar-breadcrumb">
+          <span>Studio</span>
+          <span class="crumb-sep">/</span>
+          <span class="topbar-page" id="topbar-page">Overview</span>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <a href="/" class="topbar-site-link">↗ &nbsp;View site</a>
+      </div>
+    </header>
+
+    <!-- Content area — filled by JS -->
+    <div class="admin-content" id="admin-content">
+      <div class="loading">Loading studio dashboard…</div>
+    </div>
+
+  </main>
+
+  <!-- ══════════════════════════════════════════
+       PAINTING MODAL (add / edit)
+       ══════════════════════════════════════════ -->
+  <div class="modal-bg" id="painting-modal" role="dialog" aria-modal="true" aria-labelledby="pm-title">
+    <div class="modal-box">
+      <button class="modal-close-btn" id="pm-close" aria-label="Close">×</button>
+
+      <div class="modal-hd">
+        <h3 id="pm-title">Add new painting</h3>
+        <p id="pm-sub">Fill in the details below. The painting will appear in the shop immediately.</p>
+      </div>
+
+      <form id="painting-form" class="form-grid">
+        <input type="hidden" name="id" />
+
+        <div class="fg">
+          <label for="pf-title">Title *</label>
+          <input id="pf-title" class="form-input" name="title" required placeholder="e.g. Morning Mist" />
+        </div>
+
+        <div class="fg">
+          <label for="pf-price">Price (₹) *</label>
+          <input id="pf-price" class="form-input" name="price" type="number" min="0" required placeholder="e.g. 8500" />
+        </div>
+
+        <div class="fg">
+          <label for="pf-size">Size *</label>
+          <input id="pf-size" class="form-input" name="size" required placeholder="e.g. 18 × 24 in" />
+        </div>
+
+        <div class="fg">
+          <label for="pf-medium">Medium *</label>
+          <input id="pf-medium" class="form-input" name="medium" required placeholder="e.g. Acrylic on canvas" />
+        </div>
+
+        <div class="fg">
+          <label for="pf-category">Category</label>
+          <input id="pf-category" class="form-input" name="category" placeholder="e.g. Still life" />
+        </div>
+
+        <div class="fg">
+          <label for="pf-position">Image position</label>
+          <input id="pf-position" class="form-input" name="position" placeholder="e.g. 50% 50%" />
+        </div>
+
+        <div class="fg full">
+          <label for="pf-desc">Description *</label>
+          <textarea id="pf-desc" class="form-input" name="description" required placeholder="Describe the painting — subject, mood, inspiration…"></textarea>
+        </div>
+
+        <div class="fg full">
+          <label for="pf-img">Painting image</label>
+          <input id="pf-img" class="form-input" name="imageFile" type="file" accept="image/*" />
+          <input name="image" type="hidden" />
+          <img id="pf-preview" class="img-preview" alt="Preview" />
+        </div>
+
+        <div class="form-footer">
+          <button type="button" class="btn btn-ghost" id="pm-cancel">Cancel</button>
+          <button type="submit" class="btn btn-coral" id="pm-submit">Save painting →</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="admin-toast" role="status" aria-live="polite"></div>
+
+  <script src="/admin.js"></script>
+</body>
+
+</html>

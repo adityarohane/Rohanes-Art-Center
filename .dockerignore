@@ -1,0 +1,16 @@
+.env
+.env.*
+node_modules
+.git
+.gitignore
+.next
+.venv
+__pycache__
+*.py[cod]
+coverage
+dist
+ml/artifacts
+data/*.db
+node-installer.msi
+vicecity_clip_studio
+public/public/plugins

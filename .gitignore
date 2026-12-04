@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.py[cod]
+.env
+cropchain.db
+ml/artifacts/*.joblib
+ml/artifacts/*.json
+node_modules/
+.next/
+coverage/
+dist/
+node-installer.msi
+public/public/plugins/
