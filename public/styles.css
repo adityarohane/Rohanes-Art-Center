@@ -218,9 +218,14 @@ body {
   }
 
   .account-button::before {
-    content: '◎';
-    font-size: 22px;
-    line-height: 1;
+    content: none;
+  }
+
+  .account-button {
+    width: auto;
+    min-width: 42px;
+    padding: 0 12px;
+    font-size: 11px;
   }
 
   .hero-actions .button {
@@ -303,8 +308,20 @@ body {
     grid-column: auto;
   }
 
+  .account-button {
+    width: auto;
+    min-width: 40px;
+    padding: 0 8px;
+    font-size: 10px;
+  }
+
   .dashboard-main {
     width: calc(100% - 28px);
   }
+}
+
+/* Avoid leaving a full viewport of empty space above the footer on account pages. */
+.dashboard {
+  min-height: auto;
 }
 

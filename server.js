@@ -270,7 +270,7 @@ const enquiryRateLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 10, message:
 
 // Config
 app.get('/api/config', (_req, res) => {
-  res.json({ phone: '919619955782', displayPhone: '96199 55782', alternatePhone: '86899 22642' });
+  res.json({ phone: '919619955782', displayPhone: '96199 55782', alternatePhone: '92268 28756' });
 });
 
 // Paintings — list all
