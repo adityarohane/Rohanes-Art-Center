@@ -231,6 +231,30 @@ body {
   }
 }
 
+/* Linked footer attribution and contact heading. */
+.footer-heading-link {
+  display: block;
+  margin-bottom: 9px;
+  color: var(--yellow) !important;
+  font-size: 13px !important;
+  font-weight: 800;
+  letter-spacing: .18em;
+  line-height: 1.45;
+  text-transform: uppercase;
+}
+
+.footer-heading-link:hover,
+.creator-link:hover {
+  color: white !important;
+}
+
+.creator-link {
+  color: var(--yellow);
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 @media (max-width: 520px) {
   .whatsapp-header {
     display: none;

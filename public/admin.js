@@ -10,7 +10,9 @@ const S = {
   user:    null,
   tab:     'overview',
   paintings: [],
+  paintingsLoaded: false,
   enqFilter: 'all',
+  cache: Object.create(null),
 };
 
 // ── Utilities ────────────────────────────────────────────────
@@ -78,13 +80,66 @@ async function api(path, opts = {}, canRefresh = true) {
   return data;
 }
 
-function readDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload  = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error('Could not read image file.'));
-    reader.readAsDataURL(file);
+function cachedApi(key, path) {
+  if (S.cache[key]) return S.cache[key];
+  S.cache[key] = api(path).catch(error => {
+    delete S.cache[key];
+    throw error;
   });
+  return S.cache[key];
+}
+
+function invalidateCache(...keys) {
+  keys.forEach(key => { delete S.cache[key]; });
+}
+
+function blobFromCanvas(canvas, type, quality) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Could not process image.')), type, quality);
+  });
+}
+
+async function readDataUrl(file) {
+  if (!file || !file.type.startsWith('image/')) throw new Error('Please choose a valid image file.');
+  if (file.size > 12 * 1024 * 1024) throw new Error('Image is too large. Please choose an image under 12 MB.');
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const image = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Could not read image file.'));
+      img.src = objectUrl;
+    });
+
+    const maxSide = 1600;
+    const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+
+    let blob = await blobFromCanvas(canvas, 'image/jpeg', .82);
+    if (blob.size > 900 * 1024) blob = await blobFromCanvas(canvas, 'image/jpeg', .68);
+    if (blob.size > 900 * 1024) {
+      const shrink = document.createElement('canvas');
+      const shrinkScale = 1100 / Math.max(canvas.width, canvas.height);
+      shrink.width = Math.max(1, Math.round(canvas.width * shrinkScale));
+      shrink.height = Math.max(1, Math.round(canvas.height * shrinkScale));
+      shrink.getContext('2d').drawImage(canvas, 0, 0, shrink.width, shrink.height);
+      blob = await blobFromCanvas(shrink, 'image/jpeg', .68);
+    }
+    if (blob.size > 1024 * 1024) throw new Error('Image could not be compressed below 1 MB. Please choose a smaller image.');
+
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('Could not prepare image upload.'));
+      reader.readAsDataURL(blob);
+    });
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }
 
 function badgeClass(value) {
@@ -165,7 +220,7 @@ function setTab(tab) {
 }
 
 async function renderTab() {
-  $('#admin-content').innerHTML = `<div class="loading">Loading…</div>`;
+  $('#admin-content').innerHTML = `<div class="loading"><span class="loading-spinner" aria-hidden="true"></span><span>Loading…</span></div>`;
   try {
     switch (S.tab) {
       case 'overview':  await renderOverview();  break;
@@ -186,17 +241,11 @@ async function renderTab() {
 // ══════════════════════════════════════════════════════════════
 
 async function renderOverview() {
-  const [enquiries, orders, users] = await Promise.all([
-    api('/api/admin/enquiries'),
-    api('/api/admin/orders'),
-    api('/api/admin/users').catch(() => []),
-  ]);
-
-  const paintings    = S.paintings;
-  const newEnq       = enquiries.filter(e => e.status === 'New').length;
-  const orderValue   = orders.reduce((s, o) => s + (o.total || 0), 0);
-  const recentEnq    = [...enquiries].slice(0, 6);
-  const recentOrders = [...orders].slice(0, 6);
+  const overview = await cachedApi('overview', '/api/admin/overview');
+  const newEnq = overview.newEnquiries || 0;
+  const orderValue = overview.orderValue || 0;
+  const recentEnq = overview.recentEnquiries || [];
+  const recentOrders = overview.recentOrders || [];
 
   // Update sidebar badges
   if (newEnq > 0) {
@@ -218,24 +267,24 @@ async function renderOverview() {
         <div class="stat-icon-bg">✉</div>
         <div class="stat-label">New enquiries</div>
         <div class="stat-val">${newEnq}</div>
-        <div class="stat-sub">${enquiries.length} total across all services</div>
+        <div class="stat-sub">${overview.totalEnquiries || 0} total across all services</div>
       </div>
       <div class="stat-card sc-navy">
         <div class="stat-icon-bg">✦</div>
         <div class="stat-label">Paintings in shop</div>
-        <div class="stat-val">${paintings.length}</div>
+        <div class="stat-val">${overview.paintingsCount || 0}</div>
         <div class="stat-sub">Canvas originals available</div>
       </div>
       <div class="stat-card sc-gold">
         <div class="stat-icon-bg">☑</div>
         <div class="stat-label">WhatsApp orders</div>
-        <div class="stat-val">${orders.length}</div>
+        <div class="stat-val">${overview.ordersCount || 0}</div>
         <div class="stat-sub">${currency(orderValue)} total value</div>
       </div>
       <div class="stat-card sc-green">
         <div class="stat-icon-bg">✿</div>
         <div class="stat-label">Registered users</div>
-        <div class="stat-val">${users.length}</div>
+        <div class="stat-val">${overview.usersCount || 0}</div>
         <div class="stat-sub">Customers, artists &amp; admins</div>
       </div>
     </div>
@@ -299,8 +348,11 @@ async function renderOverview() {
 // ══════════════════════════════════════════════════════════════
 
 async function renderPaintings() {
-  const paintings = await api('/api/paintings');
-  S.paintings = paintings;
+  if (!S.paintingsLoaded) {
+    S.paintings = await api('/api/paintings');
+    S.paintingsLoaded = true;
+  }
+  const paintings = S.paintings;
 
   $('#admin-content').innerHTML = `
     <div class="sec-head">
@@ -411,6 +463,8 @@ async function savePainting(form) {
 
     const idx = S.paintings.findIndex(p => p.id === painting.id);
     if (idx > -1) S.paintings[idx] = painting; else S.paintings.unshift(painting);
+    S.paintingsLoaded = true;
+    invalidateCache('overview');
 
     closePaintingModal();
     toast('Painting saved in the shop ✓');
@@ -429,6 +483,8 @@ async function deletePainting(id) {
   try {
     await api(`/api/admin/paintings/${id}`, { method: 'DELETE' });
     S.paintings = S.paintings.filter(x => x.id !== id);
+    S.paintingsLoaded = true;
+    invalidateCache('overview');
     toast('Painting removed from the shop.');
     await renderPaintings();
   } catch (err) { toast(err.message, true); }
@@ -444,7 +500,7 @@ const SERVICES = [
 ];
 
 async function renderEnquiries() {
-  const all     = await api('/api/admin/enquiries');
+  const all     = await cachedApi('enquiries', '/api/admin/enquiries');
   const filter  = S.enqFilter;
   const shown   = filter === 'all' ? all : all.filter(e => e.service === filter);
   const newCount = all.filter(e => e.status === 'New').length;
@@ -527,6 +583,7 @@ async function updateEnquiryStatus(id, type, status) {
     await api(`/api/admin/enquiries/${encodeURIComponent(type)}/${id}`, {
       method: 'PATCH', body: JSON.stringify({ status })
     });
+    invalidateCache('enquiries', 'overview');
     toast(`Marked as ${status} ✓`);
     await renderEnquiries();
   } catch (err) { toast(err.message, true); }
@@ -537,7 +594,7 @@ async function updateEnquiryStatus(id, type, status) {
 // ══════════════════════════════════════════════════════════════
 
 async function renderOrders() {
-  const orders = await api('/api/admin/orders');
+  const orders = await cachedApi('orders', '/api/admin/orders');
   const total  = orders.reduce((s, o) => s + (o.total || 0), 0);
 
   $('#admin-content').innerHTML = `
@@ -591,6 +648,7 @@ async function refundOrder(id) {
   if (!confirm('Mark this order as refunded?')) return;
   try {
     await api(`/api/admin/orders/${id}/refund`, { method: 'PATCH' });
+    invalidateCache('orders', 'overview');
     toast('Order marked as refunded ✓');
     await renderOrders();
   } catch (err) { toast(err.message, true); }
@@ -601,7 +659,7 @@ async function refundOrder(id) {
 // ══════════════════════════════════════════════════════════════
 
 async function renderUsers() {
-  const users = await api('/api/admin/users');
+  const users = await cachedApi('users', '/api/admin/users');
   const rc    = users.reduce((a, u) => { a[u.role] = (a[u.role] || 0) + 1; return a; }, {});
 
   $('#admin-content').innerHTML = `
@@ -673,6 +731,7 @@ async function setUserRole(userId) {
   if (!sel) return;
   try {
     await api(`/api/admin/users/${userId}/role`, { method: 'PATCH', body: JSON.stringify({ role: sel.value }) });
+    invalidateCache('users', 'overview');
     toast(`Role set to "${sel.value}" ✓`);
     await renderUsers();
   } catch (err) { toast(err.message, true); }
@@ -683,6 +742,7 @@ async function setUserStatus(userId) {
   if (!sel) return;
   try {
     await api(`/api/admin/users/${userId}/status`, { method: 'PATCH', body: JSON.stringify({ status: sel.value }) });
+    invalidateCache('users', 'overview');
     toast(`Status set to "${sel.value}" ✓`);
     await renderUsers();
   } catch (err) { toast(err.message, true); }
@@ -693,7 +753,7 @@ async function setUserStatus(userId) {
 // ══════════════════════════════════════════════════════════════
 
 async function renderArtists() {
-  const artists = await api('/api/admin/artists/pending');
+  const artists = await cachedApi('artists', '/api/admin/artists/pending');
 
   // Update sidebar badge
   const badge = $('#artist-badge');
@@ -748,6 +808,7 @@ async function approveArtist(id) {
   if (!confirm('Approve this artist application?')) return;
   try {
     await api(`/api/admin/artists/${id}/approve`, { method: 'POST' });
+    invalidateCache('artists', 'overview');
     toast('Artist approved ✓');
     await renderArtists();
   } catch (err) { toast(err.message, true); }
@@ -757,6 +818,7 @@ async function rejectArtist(id) {
   if (!confirm('Reject this artist application?')) return;
   try {
     await api(`/api/admin/artists/${id}/reject`, { method: 'POST' });
+    invalidateCache('artists', 'overview');
     toast('Artist rejected.');
     await renderArtists();
   } catch (err) { toast(err.message, true); }
@@ -767,7 +829,7 @@ async function rejectArtist(id) {
 // ══════════════════════════════════════════════════════════════
 
 async function renderAudit() {
-  const logs = await api('/api/admin/audit_logs');
+  const logs = await cachedApi('audit', '/api/admin/audit_logs');
 
   $('#admin-content').innerHTML = `
     <div class="sec-head">
@@ -915,9 +977,6 @@ function bindEvents() {
 async function init() {
   const ok = await checkAuth();
   if (!ok) return;
-
-  // Pre-load paintings
-  try { S.paintings = await api('/api/paintings'); } catch {}
 
   bindEvents();
   setTab('overview');

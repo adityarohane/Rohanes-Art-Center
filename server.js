@@ -133,7 +133,7 @@ function authResponse(session, user) {
 }
 
 function normalisePainting(input, existing = {}) {
-  return {
+  const painting = {
     id: existing.id || genId('art'),
     title: clean(input.title, 120),
     description: clean(input.description, 1000),
@@ -143,8 +143,25 @@ function normalisePainting(input, existing = {}) {
     image: safeImage(input.image) || existing.image || '/assets/portfolio-artwork.jpeg',
     position: clean(input.position, 40) || existing.position || '50% 50%',
     category: clean(input.category, 80) || existing.category || 'Canvas painting',
-    artist_id: input.artist_id || existing.artist_id || null,
   };
+
+  // artist_id was added after the first production schema. Only send it when
+  // the caller or an existing row actually provides one, so older databases
+  // can still create and edit studio paintings until the migration is run.
+  const artistId = input.artist_id || existing.artist_id;
+  if (artistId) painting.artist_id = artistId;
+
+  return painting;
+}
+
+function reportDatabaseError(context, error) {
+  if (!error) return;
+  console.error(`[database] ${context}`, {
+    message: error.message,
+    code: error.code,
+    details: error.details,
+    hint: error.hint,
+  });
 }
 
 function publicUser(profile) {
@@ -275,12 +292,27 @@ app.get('/api/config', (_req, res) => {
 
 // Paintings — list all
 app.get('/api/paintings', async (_req, res) => {
-  const { data, error } = await supabaseAdmin
+  let { data, error } = await supabaseAdmin
     .from('paintings')
     .select('*, profiles(name)')
     .order('created_at', { ascending: true });
 
-  if (error) return res.status(500).json({ error: 'Could not load paintings.' });
+  // The artist relationship is optional for older installations. Keep the
+  // public shop usable if that relationship has not been migrated yet.
+  if (error) {
+    reportDatabaseError('loading paintings with artist relation', error);
+    const fallback = await supabaseAdmin
+      .from('paintings')
+      .select('*')
+      .order('created_at', { ascending: true });
+    data = fallback.data;
+    error = fallback.error;
+  }
+
+  if (error) {
+    reportDatabaseError('loading paintings', error);
+    return res.status(500).json({ error: 'Could not load paintings.' });
+  }
   
   const mapped = data.map(p => ({
     ...p,
@@ -291,11 +323,22 @@ app.get('/api/paintings', async (_req, res) => {
 
 // Paintings — single by id
 app.get('/api/paintings/:id', async (req, res) => {
-  const { data, error } = await supabaseAdmin
+  let { data, error } = await supabaseAdmin
     .from('paintings')
     .select('*, profiles(name)')
     .eq('id', req.params.id)
     .single();
+
+  if (error) {
+    reportDatabaseError('loading painting with artist relation', error);
+    const fallback = await supabaseAdmin
+      .from('paintings')
+      .select('*')
+      .eq('id', req.params.id)
+      .single();
+    data = fallback.data;
+    error = fallback.error;
+  }
 
   if (error || !data) return res.status(404).json({ error: 'Painting not found.' });
   data.artistName = data.profiles?.name || 'Studio Artist';
@@ -585,26 +628,82 @@ app.get('/api/orders/mine', requireUser, async (req, res) => {
 
 // ── Admin Routes ────────────────────────────────────────────
 
-app.get('/api/admin/enquiries', requireAdmin, async (_req, res) => {
-  const tables = [
-    { name: 'enquiry_painting_classes', service: 'Painting classes' },
-    { name: 'enquiry_custom_portraits', service: 'Custom portrait' },
-    { name: 'enquiry_wall_murals', service: 'Wall mural' },
-    { name: 'enquiry_idol_paintings', service: 'Idol painting' },
-    { name: 'enquiry_mehendi_bookings', service: 'Mehendi booking' },
-    { name: 'enquiry_custom_paintings', service: 'Custom painting' }
-  ];
+const ADMIN_ENQUIRY_TABLES = [
+  { name: 'enquiry_painting_classes', service: 'Painting classes' },
+  { name: 'enquiry_custom_portraits', service: 'Custom portrait' },
+  { name: 'enquiry_wall_murals', service: 'Wall mural' },
+  { name: 'enquiry_idol_paintings', service: 'Idol painting' },
+  { name: 'enquiry_mehendi_bookings', service: 'Mehendi booking' },
+  { name: 'enquiry_custom_paintings', service: 'Custom painting' },
+];
 
-  let allEnquiries = [];
-  for (const { name, service } of tables) {
-    const { data } = await supabaseAdmin.from(name).select('*');
-    if (data) {
-      allEnquiries.push(...data.map(d => {
-        const { id, user_id, name, phone, email, status, created_at, reference_image, photos, ...details } = d;
-        return { ...d, service, details, reference_image: reference_image || photos };
-      }));
-    }
+// Keep the first dashboard response small: the full enquiry endpoint includes
+// optional reference images and the users endpoint loads every auth user.
+app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
+  const recentQueries = ADMIN_ENQUIRY_TABLES.map(({ name, service }) =>
+    supabaseAdmin
+      .from(name)
+      .select('id, name, phone, status, created_at', { count: 'exact' })
+      .order('created_at', { ascending: false })
+      .then(result => ({ ...result, service }))
+  );
+
+  const [recentResults, orderResult, orderTotals, userCount, paintingCount] = await Promise.all([
+    Promise.all(recentQueries),
+    supabaseAdmin
+      .from('orders')
+      .select('id, items, total, status, created_at', { count: 'exact' })
+      .order('created_at', { ascending: false })
+      .limit(6),
+    supabaseAdmin.from('orders').select('total'),
+    supabaseAdmin.from('profiles').select('id', { count: 'exact', head: true }),
+    supabaseAdmin.from('paintings').select('id', { count: 'exact', head: true }),
+  ]);
+
+  const firstError = [
+    ...recentResults,
+    orderResult,
+    orderTotals,
+    userCount,
+    paintingCount,
+  ].find(result => result.error)?.error;
+  if (firstError) {
+    reportDatabaseError('loading admin overview', firstError);
+    return res.status(500).json({ error: 'Could not load the admin overview.' });
   }
+
+  const allEnquiries = recentResults
+    .flatMap(({ data, service }) => (data || []).map(row => ({ ...row, service })));
+  const recentEnquiries = [...allEnquiries]
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+    .slice(0, 6);
+  const orderRows = orderResult.data || [];
+
+  res.json({
+    newEnquiries: allEnquiries.filter(enquiry => enquiry.status === 'New').length,
+    totalEnquiries: recentResults.reduce((sum, result) => sum + (result.count || 0), 0),
+    paintingsCount: paintingCount.count || 0,
+    usersCount: userCount.count || 0,
+    ordersCount: orderResult.count || 0,
+    orderValue: (orderTotals.data || []).reduce((sum, order) => sum + (Number(order.total) || 0), 0),
+    recentEnquiries: toCamelCaseList(recentEnquiries),
+    recentOrders: toCamelCaseList(orderRows),
+  });
+});
+
+app.get('/api/admin/enquiries', requireAdmin, async (_req, res) => {
+  const results = await Promise.all(ADMIN_ENQUIRY_TABLES.map(async ({ name, service }) => {
+    const { data } = await supabaseAdmin.from(name).select('*');
+    return (data || []).map(d => {
+      const { id, user_id, name: personName, phone, email, status, created_at, reference_image, photos, ...details } = d;
+      // Reference images are not rendered in the list and may be large
+      // base64 values, so exclude them from the admin response.
+      void reference_image;
+      void photos;
+      return { id, user_id, name: personName, phone, email, status, created_at, service, details };
+    });
+  }));
+  const allEnquiries = results.flat();
   allEnquiries.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   res.json(toCamelCaseList(allEnquiries));
 });
@@ -739,7 +838,8 @@ app.get('/api/admin/audit_logs', requireAdmin, async (_req, res) => {
   const { data, error } = await supabaseAdmin
     .from('audit_logs')
     .select('*, profiles(name)')
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .limit(200);
   if (error) return res.status(500).json({ error: 'Could not load audit logs.' });
   res.json(data);
 });
@@ -752,7 +852,10 @@ app.post('/api/admin/paintings', requireAdmin, async (req, res) => {
   painting.created_at = new Date().toISOString();
 
   const { error } = await supabaseAdmin.from('paintings').insert(painting);
-  if (error) return res.status(500).json({ error: 'Could not save painting.' });
+  if (error) {
+    reportDatabaseError('adding painting', error);
+    return res.status(500).json({ error: 'Could not save painting.' });
+  }
   await logAudit(req.user.id, `Added painting "${painting.title}"`, painting.id);
   res.status(201).json(painting);
 });
@@ -827,6 +930,9 @@ function toCamelCaseList(rows) {
 // ── Start ───────────────────────────────────────────────────
 
 app.use((err, _req, res, _next) => {
+  if (err?.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'The request is too large. Please use a smaller image.' });
+  }
   if (err?.message === 'Origin not allowed by CORS') {
     return res.status(403).json({ error: 'Origin not allowed.' });
   }
