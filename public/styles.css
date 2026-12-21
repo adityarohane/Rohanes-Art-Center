@@ -601,3 +601,45 @@ footer {
   .viewer-title { font-size: 20px; }
 }
 
+/* Portfolio mosaic */
+.portfolio { position: relative; padding-top: 128px; padding-bottom: 124px; }
+.portfolio-heading { display: flex; align-items: end; justify-content: space-between; gap: 50px; margin-bottom: 48px; }
+.portfolio-heading h2 { margin: 0; font-size: clamp(54px, 5.7vw, 88px); line-height: .88; letter-spacing: -.055em; }
+.portfolio-heading h2 i { color: var(--coral); font-weight: 400; }
+.portfolio-intro { max-width: 445px; margin: 25px 0 0; color: var(--muted); font-size: 17px; line-height: 1.7; }
+.portfolio-heading-action { display: grid; justify-items: end; gap: 17px; padding-bottom: 4px; }
+.portfolio-count { color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; }
+.portfolio-grid { display: grid; grid-template-columns: 1.18fr .82fr .82fr; grid-template-rows: 250px 215px 215px; grid-template-areas: "feature studio studio" "feature horses portrait" "mural mural detail"; gap: 14px; }
+.portfolio-grid .art-tile { min-width: 0; border-radius: 4px; box-shadow: 0 16px 30px rgba(21,26,37,.09); background: #192235; isolation: isolate; transition: transform .3s, box-shadow .3s; }
+.portfolio-grid .art-tile::after { inset: 42% 0 0; background: linear-gradient(transparent 0%, rgba(9,18,33,.82) 100%); }
+.portfolio-grid .art-tile:hover { transform: translateY(-5px); box-shadow: 0 23px 40px rgba(21,26,37,.16); }
+.portfolio-grid .art-tile img { width: 100%; height: 100%; object-fit: cover; transition: transform .6s ease; }
+.portfolio-grid .art-tile:hover img { transform: scale(1.045); }
+.portfolio-grid .art-tile span { left: 20px; right: 20px; bottom: 17px; display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 3px 14px; color: white; font-family: var(--body); }
+.portfolio-grid .art-tile span small { grid-column: 1 / -1; color: #f6c4a7; font-size: 10px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+.portfolio-grid .art-tile span strong { font: 700 24px/.98 var(--display); letter-spacing: -.025em; }
+.portfolio-grid .art-tile span i { grid-column: 2; grid-row: 2; font: 18px var(--body); font-style: normal; }
+.portfolio-feature { grid-area: feature; }
+.portfolio-studio { grid-area: studio; }
+.portfolio-horses { grid-area: horses; }
+.portfolio-portrait { grid-area: portrait; }
+.portfolio-mural { grid-area: mural; }
+.portfolio-detail { grid-area: detail; }
+
+@media (max-width: 780px) {
+  .portfolio { padding-top: 78px; padding-bottom: 82px; }
+  .portfolio-heading { display: block; margin-bottom: 31px; }
+  .portfolio-heading h2 { font-size: 56px; }
+  .portfolio-intro { max-width: 390px; margin-top: 21px; font-size: 15px; }
+  .portfolio-heading-action { display: flex; align-items: center; justify-content: space-between; margin-top: 25px; padding: 0; }
+  .portfolio-grid { grid-template-columns: 1fr 1fr; grid-template-rows: 230px 160px 160px; grid-template-areas: "feature feature" "studio horses" "portrait detail"; gap: 9px; }
+  .portfolio-mural { display: none; }
+  .portfolio-grid .art-tile span { left: 12px; right: 12px; bottom: 11px; }
+  .portfolio-grid .art-tile span strong { font-size: 18px; }
+}
+
+@media (max-width: 420px) {
+  .portfolio-heading h2 { font-size: 51px; }
+  .portfolio-heading-action { display: grid; justify-items: start; gap: 11px; }
+  .portfolio-grid { grid-template-columns: 1fr; grid-template-rows: 270px repeat(4, 170px); grid-template-areas: "feature" "studio" "horses" "portrait" "detail"; }
+}
