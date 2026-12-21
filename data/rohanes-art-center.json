@@ -33,6 +33,17 @@
   ],
   "paintings": [
     {
+      "id": "sunset-landscape",
+      "title": "Sunset Landscape",
+      "description": "A dramatic sunset landscape in fiery orange and deep blue, with two figures standing by the reflective shore.",
+      "size": "3ft × 5ft",
+      "medium": "Acrylic on Canvas",
+      "price": 32000,
+      "image": "/assets/sunset-landscape.jpg",
+      "position": "50% 50%",
+      "category": "Landscape"
+    },
+    {
       "id": "maratha-legacy",
       "title": "Maratha Legacy",
       "description": "A vivid historical watercolour inspired by the courage, movement and colour of the Maratha era.",

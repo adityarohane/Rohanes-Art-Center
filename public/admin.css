@@ -1276,6 +1276,13 @@ a { color: inherit; text-decoration: none; }
   color: var(--muted);
 }
 
+.field-note {
+  font-size: 10px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
 .form-input, .fg input, .fg textarea, .fg select {
   padding: 10px 14px;
   border: 1px solid var(--line);

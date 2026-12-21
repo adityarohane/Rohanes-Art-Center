@@ -34,6 +34,13 @@ function esc(s) {
   );
 }
 
+function paintingImages(painting) {
+  const images = Array.isArray(painting?.images) && painting.images.length
+    ? painting.images
+    : [painting?.image];
+  return [...new Set(images.filter(Boolean))];
+}
+
 let toastTimer;
 function toast(msg, isErr = false) {
   const el = $('#admin-toast');
@@ -373,6 +380,7 @@ async function renderPaintings() {
               <th>Painting</th>
               <th>Details</th>
               <th>Price</th>
+              <th>Status</th>
               <th>Actions</th>
             </tr>
           </thead>
@@ -384,16 +392,18 @@ async function renderPaintings() {
                 </td>
                 <td>
                   <strong>${esc(p.title)}</strong>
-                  <small>${esc(p.category)}</small>
+                  <small>${esc(p.category)}${paintingImages(p).length > 1 ? ` · ${paintingImages(p).length} views` : ''}</small>
                 </td>
                 <td>
                   ${esc(p.size)}
                   <small>${esc(p.medium)}</small>
                 </td>
                 <td><strong>${currency(p.price)}</strong></td>
+                <td><span class="badge ${p.soldOut ? 'b-closed' : 'b-active'}">${p.soldOut ? 'Sold out' : 'Available'}</span></td>
                 <td>
                   <div class="act-row">
                     <button class="act-btn" data-edit-p="${esc(p.id)}">Edit</button>
+                    <button class="act-btn ${p.soldOut ? 'primary' : ''}" data-toggle-sold="${esc(p.id)}">${p.soldOut ? 'Mark available' : 'Mark sold out'}</button>
                     <button class="act-btn danger" data-del-p="${esc(p.id)}">Delete</button>
                   </div>
                 </td>
@@ -425,6 +435,8 @@ function openPaintingModal(paintingId = null) {
         const el = $(`[name="${k}"]`, form);
         if (el) el.value = v;
       });
+      const imagesInput = $('[name="images"]', form);
+      if (imagesInput) imagesInput.value = JSON.stringify(paintingImages(p));
       preview.src = p.image;
       preview.classList.add('show');
     }
@@ -451,8 +463,11 @@ async function savePainting(form) {
 
   try {
     const data = Object.fromEntries(new FormData(form));
-    const file = $('#pf-img').files[0];
-    if (file) data.image = await readDataUrl(file);
+    const files = [...$('#pf-img').files];
+    if (files.length) {
+      data.images = await Promise.all(files.slice(0, 8).map(readDataUrl));
+      data.image = data.images[0];
+    }
     delete data.imageFile;
 
     const existing = data.id;
@@ -475,6 +490,22 @@ async function savePainting(form) {
     btn.disabled = false;
     btn.textContent = 'Save painting →';
   }
+}
+
+async function toggleSoldOut(id) {
+  const painting = S.paintings.find((item) => item.id === id);
+  if (!painting) return;
+  try {
+    const updated = await api(`/api/admin/paintings/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ soldOut: !painting.soldOut })
+    });
+    const index = S.paintings.findIndex((item) => item.id === id);
+    if (index > -1) S.paintings[index] = updated;
+    invalidateCache('overview');
+    toast(updated.soldOut ? 'Painting marked sold out ✓' : 'Painting marked available ✓');
+    await renderPaintings();
+  } catch (err) { toast(err.message, true); }
 }
 
 async function deletePainting(id) {
@@ -930,6 +961,10 @@ function bindEvents() {
     // Delete painting
     const dp = e.target.closest('[data-del-p]');
     if (dp) { deletePainting(dp.dataset.delP); return; }
+
+    // Toggle sold-out status
+    const sold = e.target.closest('[data-toggle-sold]');
+    if (sold) { toggleSoldOut(sold.dataset.toggleSold); return; }
 
     // Enquiry filter tab
     const ef = e.target.closest('[data-ef]');

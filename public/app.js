@@ -7,7 +7,8 @@ const state = {
   authMode: 'login',
   selectedService: null,
   dashboardTab: 'overview',
-  filters: { search: '', medium: '', price: '' }
+  filters: { search: '', medium: '', price: '' },
+  viewer: { paintingId: '', index: 0 }
 };
 
 const galleryItems = [
@@ -137,6 +138,13 @@ function imageStyle(position) {
   return position ? `style="object-position:${escapeAttribute(position)}"` : '';
 }
 
+function paintingImages(painting) {
+  const images = Array.isArray(painting?.images) && painting.images.length
+    ? painting.images
+    : [painting?.image];
+  return [...new Set(images.filter(Boolean))];
+}
+
 function escapeHtml(value = '') {
   return String(value).replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#039;', '"': '&quot;' })[char]);
 }
@@ -190,7 +198,7 @@ function renderCart() {
   if (bottom) bottom.style.display = 'block';
   if (success) success.style.display = 'none';
 
-  const total = items.reduce((sum, item) => sum + item.painting.price * item.quantity, 0);
+  const total = items.filter((item) => !item.painting.soldOut).reduce((sum, item) => sum + item.painting.price * item.quantity, 0);
   $('.cart-total b').textContent = currency(total);
   if (!items.length) {
     list.innerHTML = '<p class="empty-cart">Your art collection is waiting.<br />Find a piece you love.</p>';
@@ -199,14 +207,15 @@ function renderCart() {
   list.innerHTML = items.map(({ painting, quantity }) => `
     <article class="cart-item">
       <img src="${escapeAttribute(painting.image)}" ${imageStyle(painting.position)} alt="${escapeAttribute(painting.title)}" />
-      <div><h4>${escapeHtml(painting.title)}</h4><p>${escapeHtml(painting.medium)}</p><p>Quantity: ${quantity}</p><button class="remove-item" data-remove-cart="${escapeAttribute(painting.id)}">Remove</button></div>
-      <b>${currency(painting.price * quantity)}</b>
+      <div><h4>${escapeHtml(painting.title)}</h4><p>${escapeHtml(painting.medium)}</p>${painting.soldOut ? '<p class="sold-out-cart">Sold out</p>' : `<p>Quantity: ${quantity}</p>`}<button class="remove-item" data-remove-cart="${escapeAttribute(painting.id)}">Remove</button></div>
+      <b>${painting.soldOut ? 'Sold out' : currency(painting.price * quantity)}</b>
     </article>`).join('');
 }
 
 async function addToCart(id) {
   const painting = state.paintings.find((item) => item.id === id);
   if (!painting) return;
+  if (painting.soldOut) { toast('This painting is sold out.', true); return; }
   const existing = state.cart.find((item) => item.id === id);
   if (existing) existing.quantity += 1;
   else state.cart.push({ id, quantity: 1 });
@@ -268,19 +277,55 @@ function renderProducts() {
       <button class="product-image" data-product-detail="${escapeAttribute(painting.id)}" aria-label="View ${escapeAttribute(painting.title)}">
         <img src="${escapeAttribute(painting.image)}" ${imageStyle(painting.position)} alt="${escapeAttribute(painting.title)}" />
         <span class="product-category">${escapeHtml(painting.category)}</span>
+        ${painting.soldOut ? '<span class="product-status sold-out">Sold out</span>' : ''}
       </button>
-      <div class="product-info"><h3>${escapeHtml(painting.title)}</h3><b>${currency(painting.price)}</b><p>${escapeHtml(painting.size)} · ${escapeHtml(painting.medium)}</p><button class="product-add" data-add-cart="${escapeAttribute(painting.id)}">Add to cart +</button></div>
+      <div class="product-info"><h3>${escapeHtml(painting.title)}</h3><b>${currency(painting.price)}</b><p>${escapeHtml(painting.size)} · ${escapeHtml(painting.medium)}</p>${painting.soldOut ? '<span class="product-add sold-out-label">Sold out</span>' : `<button class="product-add" data-add-cart="${escapeAttribute(painting.id)}">Add to cart +</button>`}</div>
     </article>`).join('');
 }
 
 function showProduct(id) {
   const painting = state.paintings.find((item) => item.id === id);
   if (!painting) return;
+  const images = paintingImages(painting);
   const whatsappText = encodeURIComponent(`Hi Rohane's Art Center, I'm interested in buying "${painting.title}" (${currency(painting.price)}). Please let me know if it's still available.`);
+  const saleAction = painting.soldOut
+    ? '<p class="product-sold-out-note">Sold out — this original is no longer available to purchase.</p>'
+    : `<button class="button button-dark" data-add-cart="${escapeAttribute(painting.id)}">Add to collection <span>↗</span></button><a class="button button-whatsapp" style="margin-top: 10px; display: flex; text-decoration: none;" href="https://wa.me/919619955782?text=${whatsappText}" target="_blank" rel="noreferrer" id="chat-to-buy-${escapeAttribute(painting.id)}"><span style="font-size:20px;">💬</span> Chat to Buy <span>↗</span></a>`;
   $('.product-detail').innerHTML = `
-    <div class="product-detail-image"><img src="${escapeAttribute(painting.image)}" ${imageStyle(painting.position)} alt="${escapeAttribute(painting.title)}" /></div>
-    <div class="product-detail-copy"><p class="eyebrow"><span class="brush-dot"></span> Original ${escapeHtml(painting.category)}</p><h3>${escapeHtml(painting.title)}</h3><p>By ${escapeHtml(painting.artistName)}</p><p>${escapeHtml(painting.description)}</p><div class="product-meta"><div><span>Medium</span><b>${escapeHtml(painting.medium)}</b></div><div><span>Size</span><b>${escapeHtml(painting.size)}</b></div></div><p class="product-price" style="margin-bottom: 5px;">${currency(painting.price)}</p><p style="color: var(--coral); font-weight: 800; font-size: 13px; margin-bottom: 25px;">Only 1 available</p><button class="button button-dark" data-add-cart="${escapeAttribute(painting.id)}">Add to collection <span>↗</span></button><a class="button button-whatsapp" style="margin-top: 10px; display: flex; text-decoration: none;" href="https://wa.me/919619955782?text=${whatsappText}" target="_blank" rel="noreferrer" id="chat-to-buy-${escapeAttribute(painting.id)}"><span style="font-size:20px;">💬</span> Chat to Buy <span>↗</span></a></div>`;
+    <div class="product-detail-visual"><button class="product-detail-image" data-open-image-viewer="${escapeAttribute(painting.id)}" aria-label="View ${escapeAttribute(painting.title)} full image"><img src="${escapeAttribute(images[0] || painting.image)}" ${imageStyle(painting.position)} alt="${escapeAttribute(painting.title)}" /><span class="product-image-hint">Tap to view full image ↗</span></button>${images.length > 1 ? `<div class="product-thumbnails" aria-label="More views of ${escapeAttribute(painting.title)}">${images.map((image, index) => `<button type="button" class="product-thumbnail${index === 0 ? ' active' : ''}" data-open-image-viewer="${escapeAttribute(painting.id)}" data-image-index="${index}" aria-label="View image ${index + 1}"><img src="${escapeAttribute(image)}" alt="" /></button>`).join('')}</div>` : ''}</div>
+    <div class="product-detail-copy"><p class="eyebrow"><span class="brush-dot"></span> Original ${escapeHtml(painting.category)}</p><h3>${escapeHtml(painting.title)}</h3><p>By ${escapeHtml(painting.artistName)}</p><p>${escapeHtml(painting.description)}</p><div class="product-meta"><div><span>Medium</span><b>${escapeHtml(painting.medium)}</b></div><div><span>Size</span><b>${escapeHtml(painting.size)}</b></div></div><p class="product-price" style="margin-bottom: 5px;">${currency(painting.price)}</p>${saleAction}</div>`;
   openModal('product-modal');
+}
+
+function renderImageViewer() {
+  const painting = state.paintings.find((item) => item.id === state.viewer.paintingId);
+  if (!painting) return;
+  const images = paintingImages(painting);
+  if (!images.length) return;
+  state.viewer.index = Math.max(0, Math.min(state.viewer.index, images.length - 1));
+  const image = images[state.viewer.index];
+  $('.viewer-image').src = image;
+  $('.viewer-image').alt = painting.title;
+  $('.viewer-title').textContent = painting.title;
+  $('.viewer-counter').textContent = images.length > 1 ? `${state.viewer.index + 1} / ${images.length}` : 'Original artwork';
+  $('.viewer-thumbnails').innerHTML = images.length > 1
+    ? images.map((item, index) => `<button type="button" class="viewer-thumbnail${index === state.viewer.index ? ' active' : ''}" data-viewer-thumb="${index}" aria-label="View image ${index + 1}"><img src="${escapeAttribute(item)}" alt="" /></button>`).join('')
+    : '';
+  $$('[data-viewer-prev], [data-viewer-next]').forEach((button) => { button.disabled = images.length < 2; });
+}
+
+function openImageViewer(id, index = 0) {
+  state.viewer = { paintingId: id, index: Number(index) || 0 };
+  renderImageViewer();
+  openModal('image-viewer-modal');
+}
+
+function changeViewer(step) {
+  const painting = state.paintings.find((item) => item.id === state.viewer.paintingId);
+  const images = paintingImages(painting);
+  if (images.length < 2) return;
+  state.viewer.index = (state.viewer.index + step + images.length) % images.length;
+  renderImageViewer();
 }
 
 
@@ -640,7 +685,7 @@ async function signOut() {
 }
 
 function adminPaintingsMarkup() {
-  return `<div class="dashboard-panel"><div class="dashboard-panel-heading"><h2>Canvas paintings</h2><span class="badge">${state.paintings.length} in shop</span></div><form class="admin-form" id="painting-form"><input type="hidden" name="id" /><label>Painting title<input name="title" required /></label><label>Price (₹)<input name="price" required type="number" min="0" /></label><label>Size<input name="size" required placeholder="e.g. 18 × 24 in" /></label><label>Medium<input name="medium" required placeholder="e.g. Acrylic on canvas" /></label><label>Category<input name="category" required placeholder="e.g. Still life" /></label><label>Image crop position<input name="position" placeholder="e.g. 50% 50%" /></label><label class="full">Description<textarea name="description" required></textarea></label><label class="full">Painting image<input name="imageFile" type="file" accept="image/*" /><input name="image" type="hidden" /></label><button class="button button-dark" type="submit">Save painting <span>↗</span></button></form><div class="dashboard-table-wrap"><table class="dashboard-table"><thead><tr><th>Painting</th><th>Details</th><th>Price</th><th></th></tr></thead><tbody>${state.paintings.map((painting) => `<tr><td><b>${escapeHtml(painting.title)}</b><small>${escapeHtml(painting.category)}</small></td><td>${escapeHtml(painting.size)}<br /><small>${escapeHtml(painting.medium)}</small></td><td>${currency(painting.price)}</td><td><div class="dashboard-actions"><button class="small-button" data-edit-painting="${escapeAttribute(painting.id)}">Edit</button><button class="small-button" data-delete-painting="${escapeAttribute(painting.id)}">Delete</button></div></td></tr>`).join('')}</tbody></table></div></div>`;
+  return `<div class="dashboard-panel"><div class="dashboard-panel-heading"><h2>Canvas paintings</h2><span class="badge">${state.paintings.length} in shop</span></div><form class="admin-form" id="painting-form"><input type="hidden" name="id" /><label>Painting title<input name="title" required /></label><label>Price (₹)<input name="price" required type="number" min="0" /></label><label>Size<input name="size" required placeholder="e.g. 18 × 24 in" /></label><label>Medium<input name="medium" required placeholder="e.g. Acrylic on canvas" /></label><label>Category<input name="category" required placeholder="e.g. Still life" /></label><label>Image crop position<input name="position" placeholder="e.g. 50% 50%" /></label><label class="full">Description<textarea name="description" required></textarea></label><label class="full">Painting images <small>(select up to 8 views)</small><input name="imageFile" type="file" accept="image/*" multiple /><input name="image" type="hidden" /><input name="images" type="hidden" /></label><button class="button button-dark" type="submit">Save painting <span>↗</span></button></form><div class="dashboard-table-wrap"><table class="dashboard-table"><thead><tr><th>Painting</th><th>Details</th><th>Price</th><th>Status</th><th></th></tr></thead><tbody>${state.paintings.map((painting) => `<tr><td><b>${escapeHtml(painting.title)}</b><small>${escapeHtml(painting.category)}${paintingImages(painting).length > 1 ? ` · ${paintingImages(painting).length} views` : ''}</small></td><td>${escapeHtml(painting.size)}<br /><small>${escapeHtml(painting.medium)}</small></td><td>${currency(painting.price)}</td><td><span class="badge ${painting.soldOut ? 'sold-out-badge' : ''}">${painting.soldOut ? 'Sold out' : 'Available'}</span></td><td><div class="dashboard-actions"><button class="small-button" data-edit-painting="${escapeAttribute(painting.id)}">Edit</button><button class="small-button" data-toggle-sold="${escapeAttribute(painting.id)}">${painting.soldOut ? 'Mark available' : 'Mark sold out'}</button><button class="small-button" data-delete-painting="${escapeAttribute(painting.id)}">Delete</button></div></td></tr>`).join('')}</tbody></table></div></div>`;
 }
 
 function enquiriesTableMarkup(enquiries) {
@@ -673,8 +718,11 @@ async function savePainting(form) {
   button.disabled = true;
   try {
     const data = Object.fromEntries(new FormData(form));
-    const file = $('[name="imageFile"]', form).files[0];
-    if (file) data.image = await readAsDataUrl(file);
+    const files = [...$('[name="imageFile"]', form).files];
+    if (files.length) {
+      data.images = await Promise.all(files.slice(0, 8).map(readAsDataUrl));
+      data.image = data.images[0];
+    }
     delete data.imageFile;
     const existing = data.id;
     const painting = await api(existing ? `/api/admin/paintings/${existing}` : '/api/admin/paintings', { method: existing ? 'PATCH' : 'POST', body: JSON.stringify(data) });
@@ -693,11 +741,25 @@ async function deletePainting(id) {
   } catch (error) { toast(error.message, true); }
 }
 
+async function toggleSoldOut(id) {
+  const painting = state.paintings.find((item) => item.id === id);
+  if (!painting) return;
+  try {
+    const updated = await api(`/api/admin/paintings/${id}`, { method: 'PATCH', body: JSON.stringify({ soldOut: !painting.soldOut }) });
+    const index = state.paintings.findIndex((item) => item.id === id);
+    if (index > -1) state.paintings[index] = updated;
+    renderProducts(); saveCart(); state.dashboardTab = 'paintings'; renderDashboard();
+    toast(updated.soldOut ? 'Painting marked sold out.' : 'Painting marked available.');
+  } catch (error) { toast(error.message, true); }
+}
+
 function editPainting(id) {
   const painting = state.paintings.find((item) => item.id === id);
   const form = $('#painting-form');
   if (!painting || !form) return;
   Object.entries(painting).forEach(([key, value]) => { const input = $(`[name="${key}"]`, form); if (input) input.value = value; });
+  const imagesInput = $('[name="images"]', form);
+  if (imagesInput) imagesInput.value = JSON.stringify(paintingImages(painting));
   form.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -721,6 +783,7 @@ async function checkout() {
 
   const items = cartItems();
   if (!items.length) { toast('Your cart is empty.'); return; }
+  if (items.some(({ painting }) => painting.soldOut)) { toast('Remove sold-out paintings before ordering.', true); return; }
 
   // Build a detailed WhatsApp message
   const lines = [];
@@ -756,8 +819,14 @@ function bindEvents() {
   document.addEventListener('click', async (event) => {
     const add = event.target.closest('[data-add-cart]');
     if (add) { addToCart(add.dataset.addCart); return; }
+    const openImage = event.target.closest('[data-open-image-viewer]');
+    if (openImage) { openImageViewer(openImage.dataset.openImageViewer, openImage.dataset.imageIndex); return; }
+    const viewerThumb = event.target.closest('[data-viewer-thumb]');
+    if (viewerThumb) { state.viewer.index = Number(viewerThumb.dataset.viewerThumb) || 0; renderImageViewer(); return; }
+    if (event.target.closest('[data-viewer-prev]')) { changeViewer(-1); return; }
+    if (event.target.closest('[data-viewer-next]')) { changeViewer(1); return; }
     const detail = event.target.closest('[data-product-detail]');
-    if (detail) { showProduct(detail.dataset.productDetail); return; }
+    if (detail) { openImageViewer(detail.dataset.productDetail, 0); return; }
     const remove = event.target.closest('[data-remove-cart]');
     if (remove) { removeFromCart(remove.dataset.removeCart); return; }
     const service = event.target.closest('[data-open-service]');
@@ -786,6 +855,8 @@ function bindEvents() {
     if (removePainting) { deletePainting(removePainting.dataset.deletePainting); return; }
     const edit = event.target.closest('[data-edit-painting]');
     if (edit) { editPainting(edit.dataset.editPainting); return; }
+    const sold = event.target.closest('[data-toggle-sold]');
+    if (sold) { toggleSoldOut(sold.dataset.toggleSold); return; }
     
     const approve = event.target.closest('[data-approve-artist]');
     if (approve) { approveArtist(approve.dataset.approveArtist); return; }
@@ -826,7 +897,12 @@ function bindEvents() {
   $$('.primary-nav a').forEach((link) => link.addEventListener('click', () => $('.primary-nav').classList.remove('open')));
   window.addEventListener('scroll', () => $('.site-header').classList.toggle('scrolled', window.scrollY > 6), { passive: true });
   window.addEventListener('hashchange', () => { if (location.hash === '#dashboard' || location.hash === '#account' || location.hash.startsWith('#account-')) { if (location.hash === '#dashboard' || location.hash === '#account') renderDashboard(); } else if (!$('#dashboard').hidden) leaveDashboard(); });
-  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') { closeModals(); closeCart(); } });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { closeModals(); closeCart(); return; }
+    if (!$('.image-viewer-modal.show')) return;
+    if (event.key === 'ArrowLeft') { event.preventDefault(); changeViewer(-1); }
+    if (event.key === 'ArrowRight') { event.preventDefault(); changeViewer(1); }
+  });
 }
 
 function initReveal() {

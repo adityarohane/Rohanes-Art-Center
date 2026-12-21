@@ -300,6 +300,18 @@
       <div class="product-detail"></div>
     </div>
   </div>
+  <div class="modal image-viewer-modal" id="image-viewer-modal" aria-hidden="true">
+    <div class="modal-box image-viewer-box">
+      <button class="close-button viewer-close" data-close-modal aria-label="Close full image viewer">×</button>
+      <div class="image-viewer-stage">
+        <button class="viewer-nav viewer-prev" type="button" data-viewer-prev aria-label="Previous image">‹</button>
+        <img class="viewer-image" src="" alt="" />
+        <button class="viewer-nav viewer-next" type="button" data-viewer-next aria-label="Next image">›</button>
+      </div>
+      <div class="viewer-caption"><strong class="viewer-title"></strong><span class="viewer-counter"></span></div>
+      <div class="viewer-thumbnails" aria-label="Painting views"></div>
+    </div>
+  </div>
   <div class="modal" id="auth-modal" aria-hidden="true">
     <div class="modal-box auth-modal-box"><button class="close-button" data-close-modal
         aria-label="Close sign in">×</button>

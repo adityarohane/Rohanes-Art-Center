@@ -22,6 +22,7 @@ const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 const HOST = process.env.HOST || '::';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MAX_IMAGE_BYTES = 1024 * 1024;
+const MAX_GALLERY_IMAGES = 8;
 const MAX_CART_ITEMS = 50;
 const MAX_CART_QUANTITY = 10;
 const ACCESS_COOKIE = 'rac-access-token';
@@ -51,6 +52,69 @@ function safeImage(value) {
   const byteLength = Math.floor((base64.length * 3) / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0);
   if (byteLength > MAX_IMAGE_BYTES) return '';
   return `data:${match[1].toLowerCase()};base64,${base64}`;
+}
+
+// Older database installs have only the `image` column. To keep those installs
+// compatible, a painting with multiple images stores a JSON array in that
+// column; the API exposes it as `image` (cover image) plus `images` (gallery).
+function storedPaintingImages(value) {
+  if (Array.isArray(value)) return value.filter(Boolean).map(String);
+  const text = String(value ?? '').trim();
+  if (!text) return [];
+  if (text.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(text);
+      if (Array.isArray(parsed)) return parsed.filter(Boolean).map(String);
+    } catch { /* keep the value as a normal single image */ }
+  }
+  if (text.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(text);
+      if (Array.isArray(parsed.images)) return parsed.images.filter(Boolean).map(String);
+    } catch { /* keep the value as a normal single image */ }
+  }
+  return [text];
+}
+
+function storedPaintingSoldOut(value) {
+  const text = String(value ?? '').trim();
+  if (!text.startsWith('{')) return false;
+  try { return Boolean(JSON.parse(text).soldOut); } catch { return false; }
+}
+
+function inputPaintingImages(input = {}, existing = {}) {
+  let raw = input.images;
+  if (typeof raw === 'string') {
+    try { raw = JSON.parse(raw); } catch { raw = [raw]; }
+  }
+  if (!Array.isArray(raw) || !raw.length) raw = input.image ? [input.image] : [];
+
+  let images = raw.map(safeImage).filter(Boolean).slice(0, MAX_GALLERY_IMAGES);
+  if (!images.length && existing.image) {
+    images = storedPaintingImages(existing.image)
+      .map((image) => safeImage(image) || image)
+      .filter(Boolean)
+      .slice(0, MAX_GALLERY_IMAGES);
+  }
+  return images;
+}
+
+function storedPaintingImageValue(images, fallback = '/assets/portfolio-artwork.jpeg', soldOut = false) {
+  if (!images.length) return fallback;
+  return images.length === 1 && !soldOut
+    ? images[0]
+    : JSON.stringify({ images, soldOut: Boolean(soldOut) });
+}
+
+function publicPainting(row) {
+  const images = storedPaintingImages(row.image);
+  return {
+    ...row,
+    image: images[0] || '/assets/portfolio-artwork.jpeg',
+    images,
+    soldOut: row.sold_out !== undefined ? Boolean(row.sold_out) : storedPaintingSoldOut(row.image),
+    artistName: row.profiles?.name || row.artistName || 'Studio Artist',
+  };
 }
 
 function safeQuantity(value) {
@@ -133,16 +197,22 @@ function authResponse(session, user) {
 }
 
 function normalisePainting(input, existing = {}) {
+  const soldOut = input.soldOut !== undefined
+    ? ['true', '1', true, 1].includes(input.soldOut)
+    : storedPaintingSoldOut(existing.image);
+  const images = input.images !== undefined || input.image !== undefined
+    ? inputPaintingImages(input, existing)
+    : storedPaintingImages(existing.image);
   const painting = {
     id: existing.id || genId('art'),
-    title: clean(input.title, 120),
-    description: clean(input.description, 1000),
-    size: clean(input.size, 80),
-    medium: clean(input.medium, 80),
-    price: Math.max(0, Number(input.price) || 0),
-    image: safeImage(input.image) || existing.image || '/assets/portfolio-artwork.jpeg',
-    position: clean(input.position, 40) || existing.position || '50% 50%',
-    category: clean(input.category, 80) || existing.category || 'Canvas painting',
+    title: input.title === undefined ? (existing.title || '') : clean(input.title, 120),
+    description: input.description === undefined ? (existing.description || '') : clean(input.description, 1000),
+    size: input.size === undefined ? (existing.size || '') : clean(input.size, 80),
+    medium: input.medium === undefined ? (existing.medium || '') : clean(input.medium, 80),
+    price: input.price === undefined ? Math.max(0, Number(existing.price) || 0) : Math.max(0, Number(input.price) || 0),
+    image: storedPaintingImageValue(images, existing.image || '/assets/portfolio-artwork.jpeg', soldOut),
+    position: input.position === undefined ? (existing.position || '50% 50%') : (clean(input.position, 40) || existing.position || '50% 50%'),
+    category: input.category === undefined ? (existing.category || 'Canvas painting') : (clean(input.category, 80) || existing.category || 'Canvas painting'),
   };
 
   // artist_id was added after the first production schema. Only send it when
@@ -224,7 +294,7 @@ app.use(cors({
   },
   credentials: true,
 }));
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '12mb' }));
 app.use(express.static(PUBLIC_DIR, {
   extensions: ['html'],
   setHeaders(res, filePath) {
@@ -314,10 +384,7 @@ app.get('/api/paintings', async (_req, res) => {
     return res.status(500).json({ error: 'Could not load paintings.' });
   }
   
-  const mapped = data.map(p => ({
-    ...p,
-    artistName: p.profiles?.name || 'Studio Artist'
-  }));
+  const mapped = data.map(publicPainting);
   res.json(mapped);
 });
 
@@ -341,8 +408,7 @@ app.get('/api/paintings/:id', async (req, res) => {
   }
 
   if (error || !data) return res.status(404).json({ error: 'Painting not found.' });
-  data.artistName = data.profiles?.name || 'Studio Artist';
-  res.json(data);
+  res.json(publicPainting(data));
 });
 
 // ── Cart Routes ─────────────────────────────────────────────
@@ -361,6 +427,9 @@ app.post('/api/cart', requireUser, async (req, res) => {
   const quantity = safeQuantity(req.body.quantity ?? 1);
   if (!id) return res.status(400).json({ error: 'Painting ID is required.' });
   if (!quantity) return res.status(400).json({ error: `Quantity must be a whole number from 1 to ${MAX_CART_QUANTITY}.` });
+  const { data: painting } = await supabaseAdmin.from('paintings').select('image').eq('id', id).single();
+  if (!painting) return res.status(404).json({ error: 'Painting not found.' });
+  if (storedPaintingSoldOut(painting.image)) return res.status(409).json({ error: 'This painting is sold out.' });
   const { error } = await supabaseAdmin
     .from('cart_items')
     .upsert({ user_id: req.user.id, painting_id: id, quantity }, { onConflict: 'user_id, painting_id' });
@@ -378,8 +447,8 @@ app.delete('/api/cart/:paintingId', requireUser, async (req, res) => {
 
 app.put('/api/cart/sync', requireUser, async (req, res) => {
   const localCart = Array.isArray(req.body.cart) ? req.body.cart.slice(0, MAX_CART_ITEMS) : [];
-  const { data: paintings } = await supabaseAdmin.from('paintings').select('id');
-  const validIds = new Set((paintings || []).map(painting => painting.id));
+  const { data: paintings } = await supabaseAdmin.from('paintings').select('id,image');
+  const validIds = new Set((paintings || []).filter(painting => !storedPaintingSoldOut(painting.image)).map(painting => painting.id));
   const safeItems = localCart.map(item => ({
     user_id: req.user.id,
     painting_id: clean(item?.id, 120),
@@ -579,7 +648,7 @@ app.post('/api/orders', requireUser, async (req, res) => {
   const { data: paintings } = await supabaseAdmin.from('paintings').select('*');
   const safeItems = items.map((item) => {
     const painting = paintings?.find((p) => p.id === item.id);
-    return painting ? {
+    return painting && !storedPaintingSoldOut(painting.image) ? {
       id: painting.id,
       title: painting.title,
       price: painting.price,
@@ -857,7 +926,7 @@ app.post('/api/admin/paintings', requireAdmin, async (req, res) => {
     return res.status(500).json({ error: 'Could not save painting.' });
   }
   await logAudit(req.user.id, `Added painting "${painting.title}"`, painting.id);
-  res.status(201).json(painting);
+  res.status(201).json(publicPainting(painting));
 });
 
 app.patch('/api/admin/paintings/:id', requireAdmin, async (req, res) => {
@@ -883,7 +952,7 @@ app.patch('/api/admin/paintings/:id', requireAdmin, async (req, res) => {
     await logAudit(req.user.id, `Updated painting "${updated.title}"`, updated.id);
   }
 
-  res.json(updated);
+  res.json(publicPainting(updated));
 });
 
 app.delete('/api/admin/paintings/:id', requireAdmin, async (req, res) => {

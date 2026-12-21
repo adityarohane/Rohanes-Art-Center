@@ -156,9 +156,10 @@
         </div>
 
         <div class="fg full">
-          <label for="pf-img">Painting image</label>
-          <input id="pf-img" class="form-input" name="imageFile" type="file" accept="image/*" />
+          <label for="pf-img">Painting images <span class="field-note">(select up to 8 views)</span></label>
+          <input id="pf-img" class="form-input" name="imageFile" type="file" accept="image/*" multiple />
           <input name="image" type="hidden" />
+          <input name="images" type="hidden" />
           <img id="pf-preview" class="img-preview" alt="Preview" />
         </div>
 
