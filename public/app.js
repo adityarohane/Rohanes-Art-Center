@@ -12,12 +12,12 @@ const state = {
 };
 
 const galleryItems = [
-  { title: 'Everyday Colours', label: 'Still life · Soft pastel', image: '/assets/portfolio-students.jpeg', position: '26% 50%' },
-  { title: 'Maratha Legacy', label: 'Historical & thematic · Watercolour', image: '/assets/portfolio-artwork.jpeg', position: '50% 96%' },
-  { title: 'Golden Garden Vase', label: 'Decorative art · Acrylic', image: '/assets/portfolio-artwork.jpeg', position: '83% 25%' },
-  { title: 'Young Artists at Work', label: 'Painting classes · Studio moments', image: '/assets/portfolio-students.jpeg', position: '85% 53%' },
-  { title: 'Vase & Bananas', label: 'Still life · Watercolour', image: '/assets/portfolio-artwork.jpeg', position: '26% 24%' },
-  { title: 'Learning by Making', label: 'Painting classes · Studio moments', image: '/assets/portfolio-students.jpeg', position: '83% 82%' }
+  { title: 'Sunset Landscape', label: 'Acrylic on canvas · Landscape', image: '/assets/sunset-landscape.jpg', position: '50% 50%' },
+  { title: 'Ambarnath Shiv Mandir', label: 'Acrylic on canvas · Architecture', image: '/assets/portfolio-ambarnath.jpeg', position: '50% 50%' },
+  { title: 'Warli Village Story', label: 'Acrylic on canvas · Folk art', image: '/assets/portfolio-warli.jpeg', position: '50% 50%' },
+  { title: 'Village Road under a Tree', label: 'Watercolour · Handmade paper', image: '/assets/portfolio-village-road.jpeg', position: '50% 50%' },
+  { title: 'Seven Running Horses', label: 'Oil colour · Figurative', image: '/assets/portfolio-horses.jpeg', position: '50% 50%' },
+  { title: 'Blue Gold Horizon', label: 'Acrylic on canvas · Abstract', image: '/assets/portfolio-abstract-acrylic.jpeg', position: '50% 50%' }
 ];
 
 const serviceProfiles = {
