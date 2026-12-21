@@ -446,7 +446,7 @@ async function renderPaintings() {
 
 // ── Painting Modal ───────────────────────────────────────────
 
-function openPaintingModal(paintingId = null) {
+async function openPaintingModal(paintingId = null) {
   const form    = $('#painting-form');
   const preview = $('#pf-preview');
 
@@ -456,8 +456,11 @@ function openPaintingModal(paintingId = null) {
   preview.src = '';
 
   if (paintingId) {
-    const p = S.paintings.find(x => x.id === paintingId);
+    let p = S.paintings.find(x => x.id === paintingId);
+    try { p = await api(`/api/paintings/${encodeURIComponent(paintingId)}`); } catch {}
     if (p) {
+      const index = S.paintings.findIndex(x => x.id === paintingId);
+      if (index > -1) S.paintings[index] = p;
       Object.entries(p).forEach(([k, v]) => {
         const el = $(`[name="${k}"]`, form);
         if (el) el.value = v;

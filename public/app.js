@@ -12,14 +12,14 @@ const state = {
 };
 
 const galleryItems = [
-  { title: 'Portrait in Progress', label: 'Portrait work · Studio visit', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.51 PM (1).jpeg', position: '50% 50%' },
-  { title: 'Seven Running Horses', label: 'Large-scale painting · In the studio', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.51 PM.jpeg', position: '50% 50%' },
-  { title: 'Mountain Lake Mural', label: 'Mural art · Interior commission', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.52 PM (1).jpeg', position: '50% 50%' },
-  { title: 'Portrait Commission', label: 'Portrait work · Original painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.52 PM.jpeg', position: '50% 50%' },
-  { title: 'Mountain Lake Mural — Detail', label: 'Mural art · Landscape scene', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.52 PM (2).jpeg', position: '50% 50%' },
-  { title: 'Mural Detail', label: 'Decorative painting · Interior art', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.53 PM (1).jpeg', position: '50% 50%' },
-  { title: 'Golden Courtyard Mural', label: 'Mural art · Decorative commission', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.53 PM (2).jpeg', position: '50% 50%' },
-  { title: 'Mountain Lake — Studio View', label: 'Mural art · Studio portfolio', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.53 PM.jpeg', position: '50% 50%' }
+  { title: 'Portrait in Progress', label: 'Portrait work · Studio visit', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.51 PM (1).webp', position: '50% 50%' },
+  { title: 'Seven Running Horses', label: 'Large-scale painting · In the studio', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.51 PM.webp', position: '50% 50%' },
+  { title: 'Mountain Lake Mural', label: 'Mural art · Interior commission', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.52 PM (1).webp', position: '50% 50%' },
+  { title: 'Portrait Commission', label: 'Portrait work · Original painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.52 PM.webp', position: '50% 50%' },
+  { title: 'Mountain Lake Mural — Detail', label: 'Mural art · Landscape scene', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.52 PM (2).webp', position: '50% 50%' },
+  { title: 'Mural Detail', label: 'Decorative painting · Interior art', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.53 PM (1).webp', position: '50% 50%' },
+  { title: 'Golden Courtyard Mural', label: 'Mural art · Decorative commission', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.53 PM (2).webp', position: '50% 50%' },
+  { title: 'Mountain Lake — Studio View', label: 'Mural art · Studio portfolio', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.53 PM.webp', position: '50% 50%' }
 ];
 
 const serviceProfiles = {
@@ -348,6 +348,11 @@ function openImageViewer(id, index = 0) {
   state.viewer = { paintingId: id, index: Number(index) || 0 };
   renderImageViewer();
   openModal('image-viewer-modal');
+  api(`/api/paintings/${encodeURIComponent(id)}`).then((detail) => {
+    const paintingIndex = state.paintings.findIndex((item) => item.id === detail.id);
+    if (paintingIndex > -1) state.paintings[paintingIndex] = detail;
+    if (state.viewer.paintingId === id) renderImageViewer();
+  }).catch(() => {});
 }
 
 function changeViewer(step) {
@@ -823,10 +828,15 @@ async function toggleSoldOut(id) {
   } catch (error) { toast(error.message, true); }
 }
 
-function editPainting(id) {
-  const painting = state.paintings.find((item) => item.id === id);
+async function editPainting(id) {
+  let painting = state.paintings.find((item) => item.id === id);
   const form = $('#painting-form');
   if (!painting || !form) return;
+  try {
+    painting = await api(`/api/paintings/${encodeURIComponent(id)}`);
+    const index = state.paintings.findIndex((item) => item.id === id);
+    if (index > -1) state.paintings[index] = painting;
+  } catch {}
   Object.entries(painting).forEach(([key, value]) => { const input = $(`[name="${key}"]`, form); if (input) input.value = value; });
   const imagesInput = $('[name="images"]', form);
   if (imagesInput) imagesInput.value = JSON.stringify(paintingImages(painting));

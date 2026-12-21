@@ -76,6 +76,17 @@ function storedPaintingImages(value) {
   return [text];
 }
 
+function storedPaintingThumbs(value) {
+  const text = String(value ?? '').trim();
+  if (text.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(text);
+      if (Array.isArray(parsed.thumbs) && parsed.thumbs.length) return parsed.thumbs.filter(Boolean).map(String);
+    } catch { /* use full images as the fallback */ }
+  }
+  return storedPaintingImages(value);
+}
+
 function storedPaintingSoldOut(value) {
   const text = String(value ?? '').trim();
   if (!text.startsWith('{')) return false;
@@ -99,19 +110,22 @@ function inputPaintingImages(input = {}, existing = {}) {
   return images;
 }
 
-function storedPaintingImageValue(images, fallback = '/assets/portfolio-artwork.jpeg', soldOut = false) {
+function storedPaintingImageValue(images, fallback = '/assets/portfolio-artwork.webp', soldOut = false, thumbs = []) {
   if (!images.length) return fallback;
-  return images.length === 1 && !soldOut
+  const safeThumbs = Array.isArray(thumbs) && thumbs.length === images.length ? thumbs : [];
+  return images.length === 1 && !soldOut && !safeThumbs.length
     ? images[0]
-    : JSON.stringify({ images, soldOut: Boolean(soldOut) });
+    : JSON.stringify({ images, ...(safeThumbs.length ? { thumbs: safeThumbs } : {}), soldOut: Boolean(soldOut) });
 }
 
-function publicPainting(row) {
+function publicPainting(row, { thumbnailsOnly = false } = {}) {
   const images = storedPaintingImages(row.image);
+  const thumbs = storedPaintingThumbs(row.image);
+  const visibleImages = thumbnailsOnly ? thumbs : images;
   return {
     ...row,
-    image: images[0] || '/assets/portfolio-artwork.jpeg',
-    images,
+    image: visibleImages[0] || '/assets/portfolio-artwork.webp',
+    images: visibleImages,
     soldOut: row.sold_out !== undefined ? Boolean(row.sold_out) : storedPaintingSoldOut(row.image),
     artistName: row.profiles?.name || row.artistName || 'Studio Artist',
   };
@@ -203,6 +217,9 @@ function normalisePainting(input, existing = {}) {
   const images = input.images !== undefined || input.image !== undefined
     ? inputPaintingImages(input, existing)
     : storedPaintingImages(existing.image);
+  const thumbs = Array.isArray(input.thumbnails)
+    ? input.thumbnails.map(safeImage).filter(Boolean).slice(0, MAX_GALLERY_IMAGES)
+    : storedPaintingThumbs(existing.image);
   const painting = {
     id: existing.id || genId('art'),
     title: input.title === undefined ? (existing.title || '') : clean(input.title, 120),
@@ -210,7 +227,7 @@ function normalisePainting(input, existing = {}) {
     size: input.size === undefined ? (existing.size || '') : clean(input.size, 80),
     medium: input.medium === undefined ? (existing.medium || '') : clean(input.medium, 80),
     price: input.price === undefined ? Math.max(0, Number(existing.price) || 0) : Math.max(0, Number(input.price) || 0),
-    image: storedPaintingImageValue(images, existing.image || '/assets/portfolio-artwork.jpeg', soldOut),
+    image: storedPaintingImageValue(images, existing.image || '/assets/portfolio-artwork.webp', soldOut, thumbs),
     position: input.position === undefined ? (existing.position || '50% 50%') : (clean(input.position, 40) || existing.position || '50% 50%'),
     category: input.category === undefined ? (existing.category || 'Canvas painting') : (clean(input.category, 80) || existing.category || 'Canvas painting'),
   };
@@ -298,8 +315,8 @@ app.use(express.json({ limit: '12mb' }));
 app.use(express.static(PUBLIC_DIR, {
   extensions: ['html'],
   setHeaders(res, filePath) {
-    if (filePath.includes('/assets/')) {
-      res.setHeader('Cache-Control', 'public, max-age=86400');
+    if (/\.(?:avif|webp|png|jpe?g|gif|svg|ico)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
     } else {
       res.setHeader('Cache-Control', 'no-cache');
     }
@@ -384,7 +401,7 @@ app.get('/api/paintings', async (_req, res) => {
     return res.status(500).json({ error: 'Could not load paintings.' });
   }
   
-  const mapped = data.map(publicPainting);
+  const mapped = data.map(row => publicPainting(row, { thumbnailsOnly: true }));
   res.json(mapped);
 });
 
