@@ -123,7 +123,12 @@ async function api(path, options = {}, canRefresh = true) {
   if (!response.ok && response.status === 401 && canRefresh && path !== '/api/auth/refresh' && await refreshAuthSession()) {
     return api(path, options, false);
   }
-  if (!response.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+  if (!response.ok) {
+    const message = data.error || (response.status === 413
+      ? 'The image upload is too large. Please choose fewer or smaller images.'
+      : 'Something went wrong. Please try again.');
+    throw new Error(message);
+  }
   return data;
 }
 
@@ -491,14 +496,54 @@ function openService(service) {
 }
 
 
-function readAsDataUrl(file) {
+function blobFromCanvas(canvas, type, quality) {
   return new Promise((resolve, reject) => {
-    if (!file) { resolve(''); return; }
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error('We could not read that image. Please try another image.'));
-    reader.readAsDataURL(file);
+    canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Could not process image.')), type, quality);
   });
+}
+
+async function readAsDataUrl(file) {
+  if (!file) return '';
+  if (!file.type.startsWith('image/')) throw new Error('Please choose a valid image file.');
+  if (file.size > 12 * 1024 * 1024) throw new Error('Image is too large. Please choose an image under 12 MB.');
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const image = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Could not read image file.'));
+      img.src = objectUrl;
+    });
+
+    const maxSide = 1600;
+    const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+
+    let blob = await blobFromCanvas(canvas, 'image/jpeg', .82);
+    if (blob.size > 900 * 1024) blob = await blobFromCanvas(canvas, 'image/jpeg', .68);
+    if (blob.size > 900 * 1024) {
+      const shrink = document.createElement('canvas');
+      const shrinkScale = 1100 / Math.max(canvas.width, canvas.height);
+      shrink.width = Math.max(1, Math.round(canvas.width * shrinkScale));
+      shrink.height = Math.max(1, Math.round(canvas.height * shrinkScale));
+      shrink.getContext('2d').drawImage(canvas, 0, 0, shrink.width, shrink.height);
+      blob = await blobFromCanvas(shrink, 'image/jpeg', .68);
+    }
+    if (blob.size > 1024 * 1024) throw new Error('Image could not be compressed below 1 MB. Please choose a smaller image.');
+
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('Could not prepare image upload.'));
+      reader.readAsDataURL(blob);
+    });
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }
 
 async function submitService(form) {

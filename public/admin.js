@@ -105,7 +105,12 @@ async function api(path, opts = {}, canRefresh = true) {
   if (!res.ok && res.status === 401 && canRefresh && path !== '/api/auth/refresh' && await refreshAuthSession()) {
     return api(path, opts, false);
   }
-  if (!res.ok) throw new Error(data.error || 'Something went wrong.');
+  if (!res.ok) {
+    const message = data.error || (res.status === 413
+      ? 'The image upload is too large. Please choose fewer or smaller images.'
+      : 'Something went wrong.');
+    throw new Error(message);
+  }
   return data;
 }
 
