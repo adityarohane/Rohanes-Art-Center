@@ -280,7 +280,7 @@ app.use((req, res, next) => {
     "form-action 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: https:",
+    "img-src 'self' data: blob: https:",
     "font-src 'self' data: https:",
     "connect-src 'self' https://*.supabase.co",
   ].join('; '));
