@@ -647,3 +647,6 @@ footer {
 .product-image { cursor: zoom-in; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .product-tap-hint { position: absolute; right: 12px; bottom: 12px; z-index: 1; padding: 7px 10px; border-radius: 999px; background: rgba(8,14,27,.74); color: white; font-size: 10px; font-weight: 800; letter-spacing: .01em; pointer-events: none; }
 @media (min-width: 781px) { .product-tap-hint { opacity: 0; transform: translateY(4px); transition: opacity .2s, transform .2s; } .product-image:hover .product-tap-hint, .product-image:focus-visible .product-tap-hint { opacity: 1; transform: translateY(0); } }
+/* Accessibility and performance helpers */
+.skip-link { position: fixed; z-index: 100; top: 12px; left: 12px; padding: 10px 14px; border-radius: 999px; background: var(--navy); color: white; font-size: 13px; font-weight: 800; transform: translateY(-150%); transition: transform .2s; }
+.skip-link:focus { transform: translateY(0); }

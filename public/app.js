@@ -304,7 +304,7 @@ function renderProducts() {
   grid.innerHTML = filtered.map((painting) => `
     <article class="product-card">
       <button class="product-image" data-product-detail="${escapeAttribute(painting.id)}" data-open-image-viewer="${escapeAttribute(painting.id)}" data-image-index="0" aria-label="View ${escapeAttribute(painting.title)} full image">
-        <img src="${escapeAttribute(painting.image)}" ${imageStyle(painting.position)} alt="${escapeAttribute(painting.title)}" />
+        <img src="${escapeAttribute(painting.image)}" ${imageStyle(painting.position)} alt="${escapeAttribute(painting.title)}" loading="lazy" decoding="async" />
         <span class="product-category">${escapeHtml(painting.category)}</span>
         <span class="product-tap-hint">Tap to view full image ↗</span>
         ${painting.soldOut ? '<span class="product-status sold-out">Sold out</span>' : ''}
@@ -361,7 +361,7 @@ function changeViewer(step) {
 
 function showGallery() {
   $('.full-gallery').innerHTML = galleryItems.map((item) => `
-    <article class="gallery-card"><img src="${item.image}" ${imageStyle(item.position)} alt="${escapeAttribute(item.title)}" /><p>${escapeHtml(item.title)}<br /><small>${escapeHtml(item.label)}</small></p></article>`).join('');
+    <article class="gallery-card"><img src="${item.image}" ${imageStyle(item.position)} alt="${escapeAttribute(item.title)}" loading="lazy" decoding="async" /><p>${escapeHtml(item.title)}<br /><small>${escapeHtml(item.label)}</small></p></article>`).join('');
   openModal('gallery-modal');
 }
 
