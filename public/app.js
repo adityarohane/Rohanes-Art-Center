@@ -145,6 +145,15 @@ function paintingImages(painting) {
   return [...new Set(images.filter(Boolean))];
 }
 
+function mediumGroup(medium = '') {
+  const value = String(medium).toLowerCase().replace(/\s+/g, ' ').trim();
+  if (value.includes('watercolour') || value.includes('watercolor') || value.includes('water colour')) return 'Watercolour';
+  if (value.includes('acrylic')) return 'Acrylic';
+  if (value.includes('oil')) return 'Oil';
+  if (value.includes('pastel')) return 'Soft pastel';
+  return String(medium).trim();
+}
+
 function escapeHtml(value = '') {
   return String(value).replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#039;', '"': '&quot;' })[char]);
 }
@@ -253,10 +262,10 @@ function renderProducts() {
   let filtered = state.paintings;
   if (state.filters.search) {
     const term = state.filters.search.toLowerCase();
-    filtered = filtered.filter(p => p.title.toLowerCase().includes(term) || p.description.toLowerCase().includes(term) || (p.artistName && p.artistName.toLowerCase().includes(term)));
+    filtered = filtered.filter(p => [p.title, p.description, p.medium, p.size, p.category, p.artistName].filter(Boolean).some(value => String(value).toLowerCase().includes(term)));
   }
   if (state.filters.medium) {
-    filtered = filtered.filter(p => p.medium === state.filters.medium);
+    filtered = filtered.filter(p => mediumGroup(p.medium) === state.filters.medium);
   }
   if (state.filters.price) {
     filtered = filtered.filter(p => {
