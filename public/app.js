@@ -12,12 +12,14 @@ const state = {
 };
 
 const galleryItems = [
-  { title: 'Sunset Landscape', label: 'Acrylic on canvas · Landscape', image: '/assets/sunset-landscape.jpg', position: '50% 50%' },
-  { title: 'Ambarnath Shiv Mandir', label: 'Acrylic on canvas · Architecture', image: '/assets/portfolio-ambarnath.jpeg', position: '50% 50%' },
-  { title: 'Warli Village Story', label: 'Acrylic on canvas · Folk art', image: '/assets/portfolio-warli.jpeg', position: '50% 50%' },
-  { title: 'Village Road under a Tree', label: 'Watercolour · Handmade paper', image: '/assets/portfolio-village-road.jpeg', position: '50% 50%' },
-  { title: 'Seven Running Horses', label: 'Oil colour · Figurative', image: '/assets/portfolio-horses.jpeg', position: '50% 50%' },
-  { title: 'Blue Gold Horizon', label: 'Acrylic on canvas · Abstract', image: '/assets/portfolio-abstract-acrylic.jpeg', position: '50% 50%' }
+  { title: 'Portrait in Progress', label: 'Portrait work · Studio visit', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.51 PM (1).jpeg', position: '50% 50%' },
+  { title: 'Seven Running Horses', label: 'Large-scale painting · In the studio', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.51 PM.jpeg', position: '50% 50%' },
+  { title: 'Mountain Lake Mural', label: 'Mural art · Interior commission', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.52 PM (1).jpeg', position: '50% 50%' },
+  { title: 'Portrait Commission', label: 'Portrait work · Original painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.52 PM.jpeg', position: '50% 50%' },
+  { title: 'Mountain Lake Mural — Detail', label: 'Mural art · Landscape scene', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.52 PM (2).jpeg', position: '50% 50%' },
+  { title: 'Mural Detail', label: 'Decorative painting · Interior art', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.53 PM (1).jpeg', position: '50% 50%' },
+  { title: 'Golden Courtyard Mural', label: 'Mural art · Decorative commission', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.53 PM (2).jpeg', position: '50% 50%' },
+  { title: 'Mountain Lake — Studio View', label: 'Mural art · Studio portfolio', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.53 PM.jpeg', position: '50% 50%' }
 ];
 
 const serviceProfiles = {
