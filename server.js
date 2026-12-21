@@ -402,6 +402,7 @@ app.get('/api/paintings', async (_req, res) => {
   }
   
   const mapped = data.map(row => publicPainting(row, { thumbnailsOnly: true }));
+  res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
   res.json(mapped);
 });
 
@@ -425,6 +426,7 @@ app.get('/api/paintings/:id', async (req, res) => {
   }
 
   if (error || !data) return res.status(404).json({ error: 'Painting not found.' });
+  res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
   res.json(publicPainting(data));
 });
 
