@@ -154,6 +154,19 @@ function mediumGroup(medium = '') {
   return String(medium).trim();
 }
 
+function sortPaintings(paintings = []) {
+  const mediumOrder = { Acrylic: 1, Watercolour: 2, Oil: 3, 'Soft pastel': 4 };
+  return [...paintings].sort((a, b) => {
+    const soldOrder = Number(Boolean(a.soldOut)) - Number(Boolean(b.soldOut));
+    if (soldOrder) return soldOrder;
+    const aMedium = mediumGroup(a.medium);
+    const bMedium = mediumGroup(b.medium);
+    const mediumOrderDiff = (mediumOrder[aMedium] || 99) - (mediumOrder[bMedium] || 99);
+    if (mediumOrderDiff) return mediumOrderDiff;
+    return String(a.title || '').localeCompare(String(b.title || ''), undefined, { numeric: true, sensitivity: 'base' });
+  });
+}
+
 function escapeHtml(value = '') {
   return String(value).replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#039;', '"': '&quot;' })[char]);
 }
@@ -259,7 +272,7 @@ function renderProducts() {
     grid.innerHTML = '<p class="loader">New original work is on its way. Please check back soon.</p>';
     return;
   }
-  let filtered = state.paintings;
+  let filtered = sortPaintings(state.paintings);
   if (state.filters.search) {
     const term = state.filters.search.toLowerCase();
     filtered = filtered.filter(p => [p.title, p.description, p.medium, p.size, p.category, p.artistName].filter(Boolean).some(value => String(value).toLowerCase().includes(term)));

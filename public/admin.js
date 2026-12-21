@@ -41,6 +41,28 @@ function paintingImages(painting) {
   return [...new Set(images.filter(Boolean))];
 }
 
+function mediumGroup(medium = '') {
+  const value = String(medium).toLowerCase().replace(/\s+/g, ' ').trim();
+  if (value.includes('watercolour') || value.includes('watercolor') || value.includes('water colour')) return 'Watercolour';
+  if (value.includes('acrylic')) return 'Acrylic';
+  if (value.includes('oil')) return 'Oil';
+  if (value.includes('pastel')) return 'Soft pastel';
+  return String(medium).trim();
+}
+
+function sortPaintings(paintings = []) {
+  const mediumOrder = { Acrylic: 1, Watercolour: 2, Oil: 3, 'Soft pastel': 4 };
+  return [...paintings].sort((a, b) => {
+    const soldOrder = Number(Boolean(a.soldOut)) - Number(Boolean(b.soldOut));
+    if (soldOrder) return soldOrder;
+    const aMedium = mediumGroup(a.medium);
+    const bMedium = mediumGroup(b.medium);
+    const mediumOrderDiff = (mediumOrder[aMedium] || 99) - (mediumOrder[bMedium] || 99);
+    if (mediumOrderDiff) return mediumOrderDiff;
+    return String(a.title || '').localeCompare(String(b.title || ''), undefined, { numeric: true, sensitivity: 'base' });
+  });
+}
+
 let toastTimer;
 function toast(msg, isErr = false) {
   const el = $('#admin-toast');
@@ -359,7 +381,7 @@ async function renderPaintings() {
     S.paintings = await api('/api/paintings');
     S.paintingsLoaded = true;
   }
-  const paintings = S.paintings;
+  const paintings = sortPaintings(S.paintings);
 
   $('#admin-content').innerHTML = `
     <div class="sec-head">
