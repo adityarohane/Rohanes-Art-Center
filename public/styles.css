@@ -643,3 +643,7 @@ footer {
   .portfolio-heading-action { display: grid; justify-items: start; gap: 11px; }
   .portfolio-grid { grid-template-columns: 1fr; grid-template-rows: 270px repeat(4, 170px); grid-template-areas: "feature" "studio" "horses" "portrait" "detail"; }
 }
+/* Mobile-friendly painting tap target */
+.product-image { cursor: zoom-in; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.product-tap-hint { position: absolute; right: 12px; bottom: 12px; z-index: 1; padding: 7px 10px; border-radius: 999px; background: rgba(8,14,27,.74); color: white; font-size: 10px; font-weight: 800; letter-spacing: .01em; pointer-events: none; }
+@media (min-width: 781px) { .product-tap-hint { opacity: 0; transform: translateY(4px); transition: opacity .2s, transform .2s; } .product-image:hover .product-tap-hint, .product-image:focus-visible .product-tap-hint { opacity: 1; transform: translateY(0); } }

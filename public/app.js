@@ -303,9 +303,10 @@ function renderProducts() {
 
   grid.innerHTML = filtered.map((painting) => `
     <article class="product-card">
-      <button class="product-image" data-product-detail="${escapeAttribute(painting.id)}" aria-label="View ${escapeAttribute(painting.title)}">
+      <button class="product-image" data-product-detail="${escapeAttribute(painting.id)}" data-open-image-viewer="${escapeAttribute(painting.id)}" data-image-index="0" aria-label="View ${escapeAttribute(painting.title)} full image">
         <img src="${escapeAttribute(painting.image)}" ${imageStyle(painting.position)} alt="${escapeAttribute(painting.title)}" />
         <span class="product-category">${escapeHtml(painting.category)}</span>
+        <span class="product-tap-hint">Tap to view full image ↗</span>
         ${painting.soldOut ? '<span class="product-status sold-out">Sold out</span>' : ''}
       </button>
       <div class="product-info"><h3>${escapeHtml(painting.title)}</h3><b>${currency(painting.price)}</b><p>${escapeHtml(painting.size)} · ${escapeHtml(painting.medium)}</p>${painting.soldOut ? '<span class="product-add sold-out-label">Sold out</span>' : `<button class="product-add" data-add-cart="${escapeAttribute(painting.id)}">Add to cart +</button>`}</div>
