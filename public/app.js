@@ -33,7 +33,19 @@ const galleryItems = [
   { title: 'Gallery Visit', label: 'Exhibition & events · Art community', category: 'Exhibitions & Events', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.52.15 AM.webp', position: '50% 50%' },
   { title: 'Art in the Community', label: 'Exhibition & events · Studio story', category: 'Exhibitions & Events', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.52.16 AM.webp', position: '50% 50%' },
   { title: 'Young Artists Workshop', label: 'Classes & workshops · Learning together', category: 'Classes & Workshops', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.54.01 AM.webp', position: '50% 50%' },
-  { title: 'Painting Class in Session', label: 'Classes & workshops · Hands-on learning', category: 'Classes & Workshops', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.54.32 AM.webp', position: '50% 50%' }
+  { title: 'Painting Class in Session', label: 'Classes & workshops · Hands-on learning', category: 'Classes & Workshops', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.54.32 AM.webp', position: '50% 50%' },
+  { title: 'Road Roller Study', label: 'Pencil sketch · Industrial study', category: 'Sketches & Studies', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.01.53 PM (1).webp', position: '50% 50%' },
+  { title: 'Cement Mixer Study', label: 'Pencil sketch · Industrial study', category: 'Sketches & Studies', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.01.53 PM.webp', position: '50% 50%' },
+  { title: 'JCB Construction Study', label: 'Pencil sketch · Industrial study', category: 'Sketches & Studies', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.01.54 PM.webp', position: '50% 50%' },
+  { title: 'Portrait in Colour', label: 'Portrait work · Commissioned portrait', category: 'Portraits', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.03.01 PM (1).webp', position: '50% 50%' },
+  { title: 'Portrait Sketch', label: 'Portrait work · Graphite study', category: 'Portraits', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.03.01 PM.webp', position: '50% 50%' },
+  { title: 'Baby Portrait', label: 'Portrait work · Watercolour portrait', category: 'Portraits', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.03.02 PM (1).webp', position: '50% 50%' },
+  { title: 'Portrait Commission in Colour', label: 'Portrait work · Commissioned portrait', category: 'Portraits', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.03.02 PM.webp', position: '50% 50%' },
+  { title: 'Portrait in Turban', label: 'Portrait work · Colour portrait', category: 'Portraits', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.03.03 PM.webp', position: '50% 50%' },
+  { title: 'Road Roller Drawing', label: 'Pencil sketch · Equipment study', category: 'Sketches & Studies', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.03.03 PM (1).webp', position: '50% 50%' },
+  { title: 'Excavator Drawing', label: 'Pencil sketch · Equipment study', category: 'Sketches & Studies', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.03.04 PM (1).webp', position: '50% 50%' },
+  { title: 'Dump Truck Drawing', label: 'Pencil sketch · Equipment study', category: 'Sketches & Studies', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.03.04 PM (2).webp', position: '50% 50%' },
+  { title: 'Road Roller — Work in Progress', label: 'Pencil sketch · Studio study', category: 'Sketches & Studies', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.03.04 PM.webp', position: '50% 50%' }
 ];
 
 const serviceProfiles = {
