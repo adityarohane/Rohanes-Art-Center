@@ -614,12 +614,12 @@ footer {
 .portfolio-filter:hover { transform: translateY(-1px); border-color: var(--coral); color: var(--coral); }
 .portfolio-filter.active { border-color: var(--navy); background: var(--navy); color: white; }
 .portfolio-grid { display: grid; grid-template-columns: 1.18fr .82fr .82fr; grid-template-rows: 250px 215px 215px; grid-template-areas: "feature studio studio" "feature horses portrait" "mural mural detail"; gap: 14px; }
-.portfolio-grid .art-tile { min-width: 0; border-radius: 4px; box-shadow: 0 16px 30px rgba(21,26,37,.09); background: #192235; isolation: isolate; transition: transform .3s, box-shadow .3s; }
+.portfolio-grid .art-tile { min-width: 0; border: 1px solid rgba(21,26,37,.08); border-radius: 16px; box-shadow: 0 16px 30px rgba(21,26,37,.09); background: #e8e1d6; isolation: isolate; transition: transform .3s, box-shadow .3s; }
 .portfolio-grid .art-tile::after { inset: 42% 0 0; background: linear-gradient(transparent 0%, rgba(9,18,33,.82) 100%); }
 .portfolio-grid .art-tile:hover { transform: translateY(-5px); box-shadow: 0 23px 40px rgba(21,26,37,.16); }
-.portfolio-grid .art-tile img { width: 100%; height: 100%; object-fit: cover; transition: transform .6s ease; }
+.portfolio-grid .art-tile img { width: 100%; height: 100%; object-fit: contain; padding: 8px; transition: transform .6s ease; }
 .portfolio-grid .art-tile:hover img { transform: scale(1.045); }
-.portfolio-grid .art-tile span { left: 20px; right: 20px; bottom: 17px; display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 3px 14px; color: white; font-family: var(--body); }
+.portfolio-grid .art-tile span { left: 14px; right: 14px; bottom: 14px; display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 3px 14px; padding: 12px 14px; border: 1px solid rgba(255,255,255,.14); border-radius: 12px; background: rgba(9,18,33,.72); color: white; font-family: var(--body); backdrop-filter: blur(8px); }
 .portfolio-grid .art-tile span small { grid-column: 1 / -1; color: #f6c4a7; font-size: 10px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
 .portfolio-grid .art-tile span strong { font: 700 24px/.98 var(--display); letter-spacing: -.025em; }
 .portfolio-grid .art-tile span i { grid-column: 2; grid-row: 2; font: 18px var(--body); font-style: normal; }
