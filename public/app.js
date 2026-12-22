@@ -430,8 +430,8 @@ function renderPortfolioContent(portfolio) {
   if (filterWrap) {
     const categories = [...new Set(items.map(item => item.category).filter(Boolean))];
     filterWrap.innerHTML = [
-      '<button class="portfolio-filter liquid-glass active" type="button" data-portfolio-filter="All work">All work</button>',
-      ...categories.map(category => `<button class="portfolio-filter liquid-glass" type="button" data-portfolio-filter="${escapeAttribute(category)}">${escapeHtml(category)}</button>`),
+      '<button class="portfolio-filter active" type="button" data-portfolio-filter="All work">All work</button>',
+      ...categories.map(category => `<button class="portfolio-filter" type="button" data-portfolio-filter="${escapeAttribute(category)}">${escapeHtml(category)}</button>`),
     ].join('');
   }
 
@@ -440,7 +440,7 @@ function renderPortfolioContent(portfolio) {
     const featured = items.filter(item => item.featured).sort((a, b) => a.featuredOrder - b.featuredOrder).slice(0, 6);
     const highlights = featured.length ? featured : items.slice(0, 6);
     const classes = ['portfolio-feature', 'portfolio-studio', 'portfolio-horses', 'portfolio-portrait', 'portfolio-mural', 'portfolio-detail'];
-    grid.innerHTML = highlights.map((item, index) => `<button class="art-tile ${classes[index]}" data-open-gallery><img src="${escapeAttribute(item.image)}" ${imageStyle(item.position)} loading="lazy" decoding="async" alt="${escapeAttribute(item.title)}" /><span class="liquid-glass"><small>${escapeHtml(item.category)}</small><strong>${escapeHtml(item.title)}</strong><i>↗</i></span></button>`).join('');
+    grid.innerHTML = highlights.map((item, index) => `<button class="art-tile ${classes[index]}" data-open-gallery><img src="${escapeAttribute(item.image)}" ${imageStyle(item.position)} loading="lazy" decoding="async" alt="${escapeAttribute(item.title)}" /><span><small>${escapeHtml(item.category)}</small><strong>${escapeHtml(item.title)}</strong><i>↗</i></span></button>`).join('');
   }
 }
 
@@ -1102,13 +1102,12 @@ function initReveal() {
   });
 }
 
-function initLiquidGlass() {
+function initShaderGradient() {
+  const gradient = $('.shader-gradient-bg');
+  if (!gradient) return;
   document.addEventListener('pointermove', (event) => {
-    const surface = event.target.closest?.('.liquid-glass');
-    if (!surface) return;
-    const rect = surface.getBoundingClientRect();
-    surface.style.setProperty('--glass-x', `${((event.clientX - rect.left) / rect.width) * 100}%`);
-    surface.style.setProperty('--glass-y', `${((event.clientY - rect.top) / rect.height) * 100}%`);
+    gradient.style.setProperty('--shader-x', `${Math.round((event.clientX / window.innerWidth) * 100)}%`);
+    gradient.style.setProperty('--shader-y', `${Math.round((event.clientY / window.innerHeight) * 100)}%`);
   }, { passive: true });
 }
 
@@ -1138,7 +1137,7 @@ async function init() {
   await restoreOAuthSession();
   bindEvents();
   initReveal();
-  initLiquidGlass();
+  initShaderGradient();
   initScrollSpy();
   const shopPromise = api('/api/paintings').then(paintings => { state.paintings = paintings; renderProducts(); saveCart(); }).catch(error => { $('#product-grid').innerHTML = '<p class="loader">The shop needs a moment. Please refresh the page.</p>'; toast(error.message, true); });
   await Promise.all([shopPromise, loadPortfolio()]);
