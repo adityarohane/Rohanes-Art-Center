@@ -194,3 +194,28 @@ create policy "Service role can insert audit logs"
 
 create index if not exists idx_audit_logs_admin on public.audit_logs (admin_user_id);
 create index if not exists idx_audit_logs_created_at on public.audit_logs (created_at desc);
+
+-- ────────────────────────────────────────────────────────────
+-- 7. PORTFOLIO CONTENT (draft + published CMS document)
+-- ────────────────────────────────────────────────────────────
+create table if not exists public.portfolio_content (
+  id            text primary key,
+  draft         jsonb not null default '{}'::jsonb,
+  published     jsonb not null default '{}'::jsonb,
+  updated_by    uuid references public.profiles (id) on delete set null,
+  updated_at    timestamptz not null default now(),
+  published_at  timestamptz
+);
+
+alter table public.portfolio_content enable row level security;
+
+create policy "Published portfolio is viewable by everyone"
+  on public.portfolio_content for select
+  using (true);
+
+create policy "Admins can manage portfolio content"
+  on public.portfolio_content for all
+  using (exists (select 1 from public.profiles where id = auth.uid() and role = 'admin'))
+  with check (exists (select 1 from public.profiles where id = auth.uid() and role = 'admin'));
+
+create index if not exists idx_portfolio_content_updated_at on public.portfolio_content (updated_at desc);

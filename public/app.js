@@ -1,5 +1,6 @@
 const state = {
   paintings: [],
+  portfolio: null,
   cart: JSON.parse(localStorage.getItem('rac-cart') || '[]'),
   token: localStorage.getItem('rac-token') || '',
   refreshToken: localStorage.getItem('rac-refresh-token') || '',
@@ -12,14 +13,12 @@ const state = {
 };
 
 const galleryItems = [
-  { title: 'Portrait in Progress', label: 'Portrait work · Studio visit', category: 'Painting Classes', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.51 PM (1).webp', position: '50% 50%' },
+  { title: 'Portrait in Progress', label: 'Portrait work · Studio visit', category: 'Classes & Workshops', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.51 PM (1).webp', position: '50% 50%' },
   { title: 'Seven Running Horses', label: 'Large-scale painting · In the studio', category: 'Studio & Canvas', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.51 PM.webp', position: '50% 50%' },
   { title: 'Mountain Lake Mural', label: 'Mural art · Interior commission', category: 'Wall & Mural Painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.52 PM (1).webp', position: '50% 50%' },
   { title: 'Portrait Commission', label: 'Portrait work · Original painting', category: 'Portraits', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.52 PM.webp', position: '50% 50%' },
-  { title: 'Mountain Lake Mural — Detail', label: 'Mural art · Landscape scene', category: 'Wall & Mural Painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.52 PM (2).webp', position: '50% 50%' },
-  { title: 'Mural Detail', label: 'Decorative painting · Interior art', category: 'Wall & Mural Painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.53 PM (1).webp', position: '50% 50%' },
+  { title: 'Mountain Lake Mural — Detail', label: 'Mural art · Landscape scene', category: 'Wall & Mural Painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.52 PM (2).jpeg', position: '50% 50%' },
   { title: 'Golden Courtyard Mural', label: 'Mural art · Decorative commission', category: 'Wall & Mural Painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.53 PM (2).webp', position: '50% 50%' },
-  { title: 'Mountain Lake — Studio View', label: 'Mural art · Studio portfolio', category: 'Wall & Mural Painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.53 PM.webp', position: '50% 50%' },
   { title: 'Underwater Wall Mural', label: 'Wall painting · Public space', category: 'Wall & Mural Painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.29.01 PM.webp', position: '50% 50%' },
   { title: 'Large-Scale Installation', label: 'Wall painting · Site work', category: 'Wall & Mural Painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.29.04 PM (1).webp', position: '50% 50%' },
   { title: 'Folk Music Wall Mural', label: 'Wall painting · Cultural scene', category: 'Wall & Mural Painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.29.04 PM (2).webp', position: '50% 50%' },
@@ -45,7 +44,10 @@ const galleryItems = [
   { title: 'Road Roller Drawing', label: 'Pencil sketch · Equipment study', category: 'Sketches & Studies', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.03.03 PM (1).webp', position: '50% 50%' },
   { title: 'Excavator Drawing', label: 'Pencil sketch · Equipment study', category: 'Sketches & Studies', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.03.04 PM (1).webp', position: '50% 50%' },
   { title: 'Dump Truck Drawing', label: 'Pencil sketch · Equipment study', category: 'Sketches & Studies', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.03.04 PM (2).webp', position: '50% 50%' },
-  { title: 'Road Roller — Work in Progress', label: 'Pencil sketch · Studio study', category: 'Sketches & Studies', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.03.04 PM.webp', position: '50% 50%' }
+  { title: 'Road Roller — Work in Progress', label: 'Pencil sketch · Studio study', category: 'Sketches & Studies', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.03.04 PM.webp', position: '50% 50%' },
+  { title: 'Gallery Portraits', label: 'Exhibition & events · Gallery moment', category: 'Exhibitions & Events', image: '/Portfolio/Guru.webp', position: '50% 50%' },
+  { title: 'Award Presentation', label: 'Exhibition & events · Community showcase', category: 'Exhibitions & Events', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.14.26 PM.webp', position: '50% 50%' },
+  { title: 'Art Community Outing', label: 'Exhibition & events · Studio community', category: 'Exhibitions & Events', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.17.14 PM.webp', position: '50% 50%' }
 ];
 
 const serviceProfiles = {
@@ -390,8 +392,55 @@ function changeViewer(step) {
 }
 
 
+function portfolioGalleryItems() {
+  const projects = state.portfolio?.projects;
+  if (!Array.isArray(projects) || !projects.length) return galleryItems;
+  return projects
+    .filter(project => project.visible !== false)
+    .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0))
+    .map(project => ({
+      title: project.title || 'Untitled project',
+      label: [project.category, project.description].filter(Boolean).join(' · '),
+      category: project.category || 'Other work',
+      image: project.image || project.images?.[0] || '/assets/portfolio-artwork.webp',
+      position: project.position || '50% 50%',
+    }));
+}
+
+function renderPortfolioContent(portfolio) {
+  if (!portfolio || !Array.isArray(portfolio.projects)) return;
+  state.portfolio = portfolio;
+  const items = portfolioGalleryItems();
+  const count = $('.portfolio-count');
+  if (count) count.textContent = `${items.length} works · Studio archive`;
+
+  const filterWrap = $('.portfolio-filters');
+  if (filterWrap) {
+    const categories = [...new Set(items.map(item => item.category).filter(Boolean))];
+    filterWrap.innerHTML = [
+      '<button class="portfolio-filter active" type="button" data-portfolio-filter="All work">All work</button>',
+      ...categories.map(category => `<button class="portfolio-filter" type="button" data-portfolio-filter="${escapeAttribute(category)}">${escapeHtml(category)}</button>`),
+    ].join('');
+  }
+
+  const grid = $('.portfolio-grid');
+  if (grid) {
+    const featured = items.filter((item, index) => portfolio.projects.find(project => project.title === item.title)?.featured || index < 6).slice(0, 6);
+    const classes = ['portfolio-feature', 'portfolio-studio', 'portfolio-horses', 'portfolio-portrait', 'portfolio-mural', 'portfolio-detail'];
+    grid.innerHTML = featured.map((item, index) => `<button class="art-tile ${classes[index]}" data-open-gallery><img src="${escapeAttribute(item.image)}" ${imageStyle(item.position)} loading="lazy" decoding="async" alt="${escapeAttribute(item.title)}" /><span><small>${escapeHtml(item.category)}</small><strong>${escapeHtml(item.title)}</strong><i>↗</i></span></button>`).join('');
+  }
+}
+
+async function loadPortfolio() {
+  try {
+    const data = await api('/api/portfolio');
+    renderPortfolioContent(data.portfolio);
+  } catch { /* the checked-in gallery remains available as a fallback */ }
+}
+
 function showGallery(category = 'All work') {
-  const items = category === 'All work' ? galleryItems : galleryItems.filter(item => item.category === category);
+  const allItems = portfolioGalleryItems();
+  const items = category === 'All work' ? allItems : allItems.filter(item => item.category === category);
   $$('.portfolio-filter').forEach(button => button.classList.toggle('active', button.dataset.portfolioFilter === category));
   const heading = $('#gallery-category');
   if (heading) heading.textContent = category === 'All work' ? 'Every artwork has a story.' : `${category}.`;
@@ -1067,7 +1116,8 @@ async function init() {
   bindEvents();
   initReveal();
   initScrollSpy();
-  try { state.paintings = await api('/api/paintings'); renderProducts(); saveCart(); } catch (error) { $('#product-grid').innerHTML = '<p class="loader">The shop needs a moment. Please refresh the page.</p>'; toast(error.message, true); }
+  const shopPromise = api('/api/paintings').then(paintings => { state.paintings = paintings; renderProducts(); saveCart(); }).catch(error => { $('#product-grid').innerHTML = '<p class="loader">The shop needs a moment. Please refresh the page.</p>'; toast(error.message, true); });
+  await Promise.all([shopPromise, loadPortfolio()]);
   await loadUser();
   if (location.hash === '#dashboard' || location.hash.startsWith('#account') || location.pathname === '/account') renderDashboard();
 }

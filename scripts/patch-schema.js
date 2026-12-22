@@ -130,6 +130,30 @@ END $$;
 
 CREATE INDEX IF NOT EXISTS idx_audit_logs_admin ON public.audit_logs (admin_user_id);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON public.audit_logs (created_at DESC);
+
+-- 5. Create the portfolio CMS document (if not exists)
+CREATE TABLE IF NOT EXISTS public.portfolio_content (
+  id            text PRIMARY KEY,
+  draft         jsonb NOT NULL DEFAULT '{}'::jsonb,
+  published     jsonb NOT NULL DEFAULT '{}'::jsonb,
+  updated_by    uuid REFERENCES public.profiles (id) ON DELETE SET NULL,
+  updated_at    timestamptz NOT NULL DEFAULT now(),
+  published_at  timestamptz
+);
+
+ALTER TABLE public.portfolio_content ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'portfolio_content' AND policyname = 'Published portfolio is viewable by everyone') THEN
+    CREATE POLICY "Published portfolio is viewable by everyone" ON public.portfolio_content FOR SELECT USING (true);
+    CREATE POLICY "Admins can manage portfolio content" ON public.portfolio_content FOR ALL
+      USING (EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin'))
+      WITH CHECK (EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin'));
+  END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS idx_portfolio_content_updated_at ON public.portfolio_content (updated_at DESC);
 `;
 
 async function tryConnect(config) {

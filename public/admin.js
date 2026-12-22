@@ -11,6 +11,7 @@ const S = {
   tab:     'overview',
   paintings: [],
   paintingsLoaded: false,
+  portfolio: null,
   enqFilter: 'all',
   cache: Object.create(null),
 };
@@ -236,6 +237,7 @@ function redirectHome() {
 const TAB_LABELS = {
   overview:  'Overview',
   paintings: 'Canvas Paintings',
+  portfolio: 'Portfolio',
   enquiries: 'Enquiries',
   orders:    'Orders',
   users:     'All Users',
@@ -259,6 +261,7 @@ async function renderTab() {
     switch (S.tab) {
       case 'overview':  await renderOverview();  break;
       case 'paintings': await renderPaintings(); break;
+      case 'portfolio': await renderPortfolio(); break;
       case 'enquiries': await renderEnquiries(); break;
       case 'orders':    await renderOrders();    break;
       case 'users':     await renderUsers();     break;
@@ -549,6 +552,130 @@ async function deletePainting(id) {
     toast('Painting removed from the shop.');
     await renderPaintings();
   } catch (err) { toast(err.message, true); }
+}
+
+// ══════════════════════════════════════════════════════════════
+// PORTFOLIO CMS
+// ══════════════════════════════════════════════════════════════
+
+const PORTFOLIO_COLLECTIONS = {
+  skills: {
+    title: 'Skills',
+    empty: { name: '', category: '', level: '', visible: true, order: 0 },
+    fields: [['name', 'Skill name'], ['category', 'Category'], ['level', 'Level / proficiency']]
+  },
+  projects: {
+    title: 'Projects & selected work',
+    empty: { title: '', category: '', description: '', image: '', images: [], technologies: [], githubUrl: '', liveUrl: '', featured: false, visible: true, order: 0 },
+    fields: [['title', 'Title'], ['category', 'Category'], ['description', 'Description', 'textarea'], ['image', 'Cover image URL'], ['images', 'Additional image URLs (comma separated)'], ['technologies', 'Technologies / materials (comma separated)'], ['githubUrl', 'GitHub / source URL'], ['liveUrl', 'Live / enquiry URL']]
+  },
+  experience: {
+    title: 'Experience',
+    empty: { company: '', title: '', startDate: '', endDate: '', description: '', visible: true, order: 0 },
+    fields: [['company', 'Company / studio'], ['title', 'Role / title'], ['startDate', 'Start date'], ['endDate', 'End date'], ['description', 'Description', 'textarea']]
+  },
+  education: {
+    title: 'Education',
+    empty: { institution: '', degree: '', specialization: '', startDate: '', endDate: '', description: '', visible: true, order: 0 },
+    fields: [['institution', 'Institution'], ['degree', 'Degree / qualification'], ['specialization', 'Specialization'], ['startDate', 'Start date'], ['endDate', 'End date'], ['description', 'Description', 'textarea']]
+  },
+  certifications: {
+    title: 'Certifications & achievements',
+    empty: { title: '', issuer: '', issueDate: '', credentialUrl: '', description: '', image: '', visible: true, order: 0 },
+    fields: [['title', 'Certificate / award'], ['issuer', 'Issuing organization'], ['issueDate', 'Issue date'], ['credentialUrl', 'Credential URL'], ['description', 'Description', 'textarea'], ['image', 'Certificate image URL']]
+  },
+  sections: {
+    title: 'Public section settings',
+    empty: { key: '', label: '', heading: '', description: '', visible: true, order: 0 },
+    fields: [['key', 'Section key'], ['label', 'Navigation label'], ['heading', 'Heading'], ['description', 'Description', 'textarea']]
+  }
+};
+
+function portfolioCollectionValue(item, key) {
+  const value = item?.[key];
+  if (Array.isArray(value)) return value.join(', ');
+  return value ?? '';
+}
+
+function portfolioCollectionMarkup(key, items = []) {
+  const definition = PORTFOLIO_COLLECTIONS[key];
+  return `<section class="portfolio-cms-section"><div class="portfolio-cms-section-head"><div><h3>${esc(definition.title)}</h3><p>${items.length} item${items.length === 1 ? '' : 's'}</p></div><button class="btn btn-ghost btn-sm" type="button" data-portfolio-add="${key}">+ Add</button></div><div class="portfolio-repeater" data-collection="${key}">${items.length ? items.map((item, index) => `<article class="portfolio-row" data-collection="${key}" data-index="${index}" data-id="${esc(item.id || '')}"><div class="portfolio-row-head"><strong>${esc(item.title || item.name || item.company || item.institution || item.label || `Item ${index + 1}`)}</strong><div class="portfolio-row-actions"><button type="button" class="act-btn" data-portfolio-row-action="up" data-collection="${key}" data-index="${index}" aria-label="Move item up">↑</button><button type="button" class="act-btn" data-portfolio-row-action="down" data-collection="${key}" data-index="${index}" aria-label="Move item down">↓</button><button type="button" class="act-btn danger" data-portfolio-row-action="delete" data-collection="${key}" data-index="${index}">Delete</button></div></div><div class="portfolio-row-fields">${definition.fields.map(([field, label, type]) => `<label class="portfolio-field${type === 'textarea' ? ' full' : ''}">${esc(label)}${type === 'textarea' ? `<textarea data-field="${field}" rows="3">${esc(portfolioCollectionValue(item, field))}</textarea>` : `<input data-field="${field}" value="${esc(portfolioCollectionValue(item, field))}" />`}</label>`).join('')}<label class="portfolio-check"><input type="checkbox" data-field="featured" ${item.featured ? 'checked' : ''} /> Featured</label><label class="portfolio-check"><input type="checkbox" data-field="visible" ${item.visible !== false ? 'checked' : ''} /> Visible publicly</label><label class="portfolio-field"><span>Display order</span><input type="number" data-field="order" value="${Number(item.order) || index}" min="0" /></label>${key === 'projects' ? '<label class="portfolio-field full">Upload project image(s)<input type="file" accept="image/*" multiple data-portfolio-upload="images" /><small class="field-note">Uploaded images are compressed in your browser before saving.</small></label>' : ''}</div></article>`).join('') : '<p class="portfolio-cms-empty">Nothing here yet. Add the first item.</p>'}</div></section>`;
+}
+
+function portfolioPathValue(data, path) {
+  return path.split('.').reduce((value, key) => value?.[key], data) ?? '';
+}
+
+function renderPortfolioEditor() {
+  const draft = S.portfolio?.draft || {};
+  const profile = draft.profile || {};
+  const social = profile.social || {};
+  const resume = draft.resume || {};
+  $('#admin-content').innerHTML = `<div class="sec-head"><div><h2>Portfolio</h2><p>Manage the public portfolio without editing source code. Save a draft, preview it, then publish when ready.</p></div><div class="sec-head-actions"><span class="portfolio-status">${S.portfolio?.publishedAt ? `Published ${dateLong(S.portfolio.publishedAt)}` : 'Using the studio default'}</span><button class="btn btn-ghost" type="button" data-portfolio-save>Save draft</button><button class="btn btn-coral" type="button" data-portfolio-publish>Publish live</button></div></div><form id="portfolio-form" class="portfolio-cms-form"><section class="portfolio-cms-section"><div class="portfolio-cms-section-head"><div><h3>Personal information</h3><p>This content powers your public profile and contact details.</p></div></div><div class="portfolio-row-fields"><label class="portfolio-field">Full name<input data-portfolio-path="profile.fullName" value="${esc(profile.fullName)}" /></label><label class="portfolio-field">Professional title<input data-portfolio-path="profile.professionalTitle" value="${esc(profile.professionalTitle)}" /></label><label class="portfolio-field full">Introduction<input data-portfolio-path="profile.introduction" value="${esc(profile.introduction)}" /></label><label class="portfolio-field full">About me<textarea data-portfolio-path="profile.about" rows="4">${esc(profile.about)}</textarea></label><label class="portfolio-field">Email<input type="email" data-portfolio-path="profile.email" value="${esc(profile.email)}" /></label><label class="portfolio-field">Phone<input data-portfolio-path="profile.phone" value="${esc(profile.phone)}" /></label><label class="portfolio-field">Location<input data-portfolio-path="profile.location" value="${esc(profile.location)}" /></label><label class="portfolio-field">Profile image URL<input data-portfolio-path="profile.profileImage" value="${esc(profile.profileImage)}" /></label><label class="portfolio-field full">Upload profile photograph<input type="file" accept="image/*" data-portfolio-upload="profileImage" /><small class="field-note">An uploaded file replaces the URL when you save.</small></label><label class="portfolio-field">Instagram<input data-portfolio-path="profile.social.instagram" value="${esc(social.instagram)}" /></label><label class="portfolio-field">Facebook<input data-portfolio-path="profile.social.facebook" value="${esc(social.facebook)}" /></label><label class="portfolio-field">GitHub<input data-portfolio-path="profile.social.github" value="${esc(social.github)}" /></label><label class="portfolio-field">LinkedIn<input data-portfolio-path="profile.social.linkedin" value="${esc(social.linkedin)}" /></label></div></section><section class="portfolio-cms-section"><div class="portfolio-cms-section-head"><div><h3>Resume</h3><p>Keep a downloadable resume attached to the published portfolio.</p></div></div><div class="portfolio-row-fields"><label class="portfolio-field">File name<input data-portfolio-path="resume.fileName" value="${esc(resume.fileName)}" /></label><label class="portfolio-field">Resume URL<input data-portfolio-path="resume.url" value="${esc(resume.url)}" /></label><label class="portfolio-field full">Upload resume PDF<input type="file" accept="application/pdf" data-portfolio-upload="resume" /><small class="field-note">PDF files up to 4 MB are accepted.</small></label></div></section>${portfolioCollectionMarkup('skills', draft.skills)}${portfolioCollectionMarkup('projects', draft.projects)}${portfolioCollectionMarkup('experience', draft.experience)}${portfolioCollectionMarkup('education', draft.education)}${portfolioCollectionMarkup('certifications', draft.certifications)}${portfolioCollectionMarkup('sections', draft.sections)}</form>`;
+}
+
+async function renderPortfolio() {
+  if (!S.portfolio) S.portfolio = await api('/api/admin/portfolio');
+  renderPortfolioEditor();
+}
+
+function portfolioDefaultItem(key) {
+  const item = PORTFOLIO_COLLECTIONS[key]?.empty || {};
+  return { ...item, id: `portfolio_${key}_${Date.now()}`, order: (S.portfolio?.draft?.[key] || []).length };
+}
+
+function setPortfolioPath(target, path, value) {
+  const keys = path.split('.');
+  let cursor = target;
+  keys.slice(0, -1).forEach(key => { cursor[key] = cursor[key] && typeof cursor[key] === 'object' ? cursor[key] : {}; cursor = cursor[key]; });
+  cursor[keys.at(-1)] = value;
+}
+
+async function readPortfolioFile(file, maxBytes = 4 * 1024 * 1024) {
+  if (!file) return '';
+  if (file.size > maxBytes) throw new Error(`File is too large. Keep it under ${Math.round(maxBytes / 1024 / 1024)} MB.`);
+  return await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(new Error('Could not read the selected file.')); reader.readAsDataURL(file); });
+}
+
+async function collectPortfolioDraft() {
+  const draft = structuredClone(S.portfolio?.draft || {});
+  draft.profile = draft.profile || {}; draft.profile.social = draft.profile.social || {}; draft.resume = draft.resume || {};
+  $$('[data-portfolio-path]').forEach(input => setPortfolioPath(draft, input.dataset.portfolioPath, input.value));
+  const profileFile = $('[data-portfolio-upload="profileImage"]')?.files?.[0];
+  if (profileFile) draft.profile.profileImage = await readPortfolioFile(profileFile, 1024 * 1024);
+  const resumeFile = $('[data-portfolio-upload="resume"]')?.files?.[0];
+  if (resumeFile) { draft.resume.url = await readPortfolioFile(resumeFile); draft.resume.fileName = resumeFile.name; }
+  for (const key of Object.keys(PORTFOLIO_COLLECTIONS)) {
+    draft[key] = await Promise.all($$('.portfolio-row[data-collection="' + key + '"]').map(async row => {
+      const item = { id: row.dataset.id || `portfolio_${key}_${Date.now()}_${Math.random().toString(16).slice(2)}` };
+      $$('[data-field]', row).forEach(input => { const field = input.dataset.field; item[field] = input.type === 'checkbox' ? input.checked : input.value; });
+      ['order'].forEach(field => { if (item[field] !== undefined) item[field] = Number(item[field]) || 0; });
+      ['featured', 'visible'].forEach(field => { if (item[field] === undefined) item[field] = true; });
+      ['images', 'technologies'].forEach(field => { if (typeof item[field] === 'string') item[field] = item[field].split(',').map(value => value.trim()).filter(Boolean); });
+      if (key === 'projects') {
+        const files = [...($('[data-portfolio-upload="images"]', row)?.files || [])].slice(0, 8);
+        if (files.length) { const uploads = await Promise.all(files.map(file => readPortfolioFile(file, 1024 * 1024))); item.images = [...(item.images || []), ...uploads]; item.image = item.image || uploads[0]; }
+      }
+      return item;
+    }));
+  }
+  return draft;
+}
+
+async function savePortfolio(publish = false) {
+  const buttons = $$('[data-portfolio-save], [data-portfolio-publish]');
+  buttons.forEach(button => { button.disabled = true; button.dataset.label = button.textContent; button.textContent = 'Saving…'; });
+  try {
+    const draft = await collectPortfolioDraft();
+    const saved = await api('/api/admin/portfolio', { method: 'PUT', body: JSON.stringify({ draft }) });
+    S.portfolio = { ...S.portfolio, ...saved, draft: saved.draft };
+    if (publish) {
+      const live = await api('/api/admin/portfolio/publish', { method: 'POST' });
+      S.portfolio.published = live.portfolio; S.portfolio.publishedAt = live.publishedAt;
+      toast('Portfolio published live ✓');
+    } else toast('Portfolio draft saved ✓');
+    renderPortfolioEditor();
+  } catch (error) { toast(error.message, true); } finally { buttons.forEach(button => { button.disabled = false; button.textContent = button.dataset.label || button.textContent; }); }
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -984,6 +1111,37 @@ function bindEvents() {
 
   // ── Delegated clicks in the content area ──
   $('#admin-content').addEventListener('click', async e => {
+    const savePortfolioButton = e.target.closest('[data-portfolio-save]');
+    if (savePortfolioButton) { await savePortfolio(false); return; }
+
+    const publishPortfolioButton = e.target.closest('[data-portfolio-publish]');
+    if (publishPortfolioButton) { await savePortfolio(true); return; }
+
+    const addPortfolio = e.target.closest('[data-portfolio-add]');
+    if (addPortfolio) {
+      S.portfolio.draft = await collectPortfolioDraft();
+      const key = addPortfolio.dataset.portfolioAdd;
+      S.portfolio.draft[key] = [...(S.portfolio.draft[key] || []), portfolioDefaultItem(key)];
+      renderPortfolioEditor();
+      return;
+    }
+
+    const portfolioRowAction = e.target.closest('[data-portfolio-row-action]');
+    if (portfolioRowAction) {
+      S.portfolio.draft = await collectPortfolioDraft();
+      const key = portfolioRowAction.dataset.collection;
+      const items = [...(S.portfolio.draft[key] || [])];
+      const index = Number(portfolioRowAction.dataset.index);
+      const action = portfolioRowAction.dataset.portfolioRowAction;
+      if (action === 'delete') items.splice(index, 1);
+      if (action === 'up' && index > 0) [items[index - 1], items[index]] = [items[index], items[index - 1]];
+      if (action === 'down' && index < items.length - 1) [items[index + 1], items[index]] = [items[index], items[index + 1]];
+      items.forEach((item, itemIndex) => { item.order = itemIndex; });
+      S.portfolio.draft[key] = items;
+      renderPortfolioEditor();
+      return;
+    }
+
     // Edit painting
     const ep = e.target.closest('[data-edit-p]');
     if (ep) { openPaintingModal(ep.dataset.editP); return; }

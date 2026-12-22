@@ -10,6 +10,7 @@ require('dotenv').config();
 
 const express = require('express');
 const cors = require('cors');
+const fs = require('node:fs');
 const path = require('path');
 const { randomBytes } = require('node:crypto');
 const { supabaseAdmin, supabaseClient, supabaseOAuthClient } = require('./lib/supabase');
@@ -21,6 +22,8 @@ const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 // other container hosts override this with HOST=0.0.0.0 in their deployment config.
 const HOST = process.env.HOST || '::';
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const PORTFOLIO_DEFAULT_PATH = path.join(__dirname, 'data', 'portfolio-default.json');
+const PORTFOLIO_ID = 'default';
 const MAX_IMAGE_BYTES = 1024 * 1024;
 const MAX_GALLERY_IMAGES = 8;
 const MAX_CART_ITEMS = 50;
@@ -31,6 +34,22 @@ const allowedOrigins = (process.env.FRONTEND_ORIGINS || process.env.FRONTEND_ORI
   .split(',')
   .map(origin => origin.trim())
   .filter(Boolean);
+
+function loadDefaultPortfolio() {
+  try { return JSON.parse(fs.readFileSync(PORTFOLIO_DEFAULT_PATH, 'utf8')); } catch (error) {
+    console.error('[portfolio] Could not load default portfolio content:', error.message);
+    return { version: 1, profile: {}, skills: [], projects: [], experience: [], education: [], certifications: [], sections: [], resume: {} };
+  }
+}
+
+const DEFAULT_PORTFOLIO = loadDefaultPortfolio();
+
+function withTimeout(promise, milliseconds = 5000) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('Database request timed out.')), milliseconds)),
+  ]);
+}
 
 // ── Utilities ───────────────────────────────────────────────
 
@@ -52,6 +71,102 @@ function safeImage(value) {
   const byteLength = Math.floor((base64.length * 3) / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0);
   if (byteLength > MAX_IMAGE_BYTES) return '';
   return `data:${match[1].toLowerCase()};base64,${base64}`;
+}
+
+function safePortfolioMedia(value, maxBytes = MAX_IMAGE_BYTES) {
+  const input = clean(value, maxBytes * 2);
+  if (!input) return '';
+  if (/^\/(?:assets|Portfolio)\/[a-z0-9._/ ()%+&-]+$/i.test(input) && !input.includes('..')) return input;
+  const match = input.match(/^data:(image\/(?:jpeg|png|webp));base64,([a-z0-9+/=\s]+)$/i);
+  if (!match) return '';
+  const base64 = match[2].replace(/\s/g, '');
+  const byteLength = Math.floor((base64.length * 3) / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0);
+  if (byteLength > maxBytes) return '';
+  return `data:${match[1].toLowerCase()};base64,${base64}`;
+}
+
+function safePortfolioUrl(value) {
+  const input = clean(value, 1000);
+  if (!input) return '';
+  if (/^https?:\/\//i.test(input)) {
+    try {
+      const url = new URL(input);
+      return ['http:', 'https:'].includes(url.protocol) ? url.toString() : '';
+    } catch { return ''; }
+  }
+  return safePortfolioMedia(input, MAX_IMAGE_BYTES);
+}
+
+function safeResumeValue(value) {
+  const input = clean(value, 6 * 1024 * 1024);
+  if (!input) return '';
+  if (/^https?:\/\//i.test(input)) return safePortfolioUrl(input);
+  const match = input.match(/^data:application\/pdf;base64,([a-z0-9+/=\s]+)$/i);
+  if (!match) return '';
+  const base64 = match[1].replace(/\s/g, '');
+  const byteLength = Math.floor((base64.length * 3) / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0);
+  return byteLength <= 4 * 1024 * 1024 ? `data:application/pdf;base64,${base64}` : '';
+}
+
+function listValue(value, limit = 12) {
+  const items = Array.isArray(value) ? value : String(value || '').split(',');
+  return items.map(item => clean(item, 100)).filter(Boolean).slice(0, limit);
+}
+
+function normalisePortfolioList(items, type) {
+  return (Array.isArray(items) ? items : []).slice(0, 200).map((item, index) => {
+    const source = item && typeof item === 'object' ? item : {};
+    const base = {
+      id: clean(source.id, 120) || genId(`portfolio_${type}`),
+      visible: source.visible !== false,
+      order: Number.isFinite(Number(source.order)) ? Number(source.order) : index,
+    };
+    if (type === 'skills') return { ...base, name: clean(source.name, 120), category: clean(source.category, 120), level: clean(source.level, 80) };
+    if (type === 'projects') {
+      const images = listValue(source.images, 8).map(safePortfolioMedia).filter(Boolean);
+      const image = safePortfolioMedia(source.image) || images[0] || '';
+      return { ...base, title: clean(source.title, 160), description: clean(source.description, 1200), category: clean(source.category, 120), image, images: [...new Set([image, ...images].filter(Boolean))].slice(0, 8), position: clean(source.position, 40) || '50% 50%', technologies: listValue(source.technologies), githubUrl: safePortfolioUrl(source.githubUrl), liveUrl: safePortfolioUrl(source.liveUrl), featured: source.featured === true };
+    }
+    if (type === 'experience') return { ...base, company: clean(source.company, 160), title: clean(source.title, 160), startDate: clean(source.startDate, 40), endDate: clean(source.endDate, 40), description: clean(source.description, 1200) };
+    if (type === 'education') return { ...base, institution: clean(source.institution, 160), degree: clean(source.degree, 160), specialization: clean(source.specialization, 160), startDate: clean(source.startDate, 40), endDate: clean(source.endDate, 40), description: clean(source.description, 1200) };
+    return { ...base, title: clean(source.title, 160), issuer: clean(source.issuer, 160), issueDate: clean(source.issueDate, 40), description: clean(source.description, 800), credentialUrl: safePortfolioUrl(source.credentialUrl), image: safePortfolioMedia(source.image) };
+  });
+}
+
+function normalisePortfolio(input = {}) {
+  const source = input && typeof input === 'object' ? input : {};
+  const profile = source.profile && typeof source.profile === 'object' ? source.profile : {};
+  const social = profile.social && typeof profile.social === 'object' ? profile.social : {};
+  const sections = (Array.isArray(source.sections) ? source.sections : []).slice(0, 20).map((section, index) => ({
+    key: clean(section?.key, 60) || `section-${index + 1}`,
+    label: clean(section?.label, 120),
+    heading: clean(section?.heading, 200),
+    description: clean(section?.description, 800),
+    visible: section?.visible !== false,
+    order: Number.isFinite(Number(section?.order)) ? Number(section.order) : index,
+  }));
+  const resume = source.resume && typeof source.resume === 'object' ? source.resume : {};
+  return {
+    version: 1,
+    profile: {
+      fullName: clean(profile.fullName, 160),
+      professionalTitle: clean(profile.professionalTitle, 200),
+      introduction: clean(profile.introduction, 500),
+      about: clean(profile.about, 1600),
+      profileImage: safePortfolioMedia(profile.profileImage),
+      email: clean(profile.email, 160),
+      phone: clean(profile.phone, 80),
+      location: clean(profile.location, 240),
+      social: { instagram: safePortfolioUrl(social.instagram), facebook: safePortfolioUrl(social.facebook), github: safePortfolioUrl(social.github), linkedin: safePortfolioUrl(social.linkedin) },
+    },
+    skills: normalisePortfolioList(source.skills, 'skills'),
+    projects: normalisePortfolioList(source.projects, 'projects'),
+    experience: normalisePortfolioList(source.experience, 'experience'),
+    education: normalisePortfolioList(source.education, 'education'),
+    certifications: normalisePortfolioList(source.certifications, 'certifications'),
+    sections,
+    resume: { fileName: clean(resume.fileName, 200), url: safeResumeValue(resume.url) },
+  };
 }
 
 // Older database installs have only the `image` column. To keep those installs
@@ -375,6 +490,92 @@ const enquiryRateLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 10, message:
 // Config
 app.get('/api/config', (_req, res) => {
   res.json({ phone: '919619955782', displayPhone: '96199 55782', alternatePhone: '92268 28756' });
+});
+
+// Public portfolio — published content only. The checked-in portfolio keeps
+// the public site useful before the first CMS publish or if the database is
+// temporarily unavailable.
+app.get('/api/portfolio', async (_req, res) => {
+  let data = null;
+  let error = null;
+  try {
+    ({ data, error } = await withTimeout(supabaseAdmin
+      .from('portfolio_content')
+      .select('published, published_at, updated_at')
+      .eq('id', PORTFOLIO_ID)
+      .maybeSingle()));
+  } catch (requestError) { error = requestError; }
+  if (error) reportDatabaseError('loading public portfolio', error);
+  const portfolio = data?.published && Object.keys(data.published).length
+    ? normalisePortfolio(data.published)
+    : normalisePortfolio(DEFAULT_PORTFOLIO);
+  res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+  res.json({ portfolio, publishedAt: data?.published_at || null, updatedAt: data?.updated_at || null });
+});
+
+// Portfolio CMS — administrators edit a draft, then explicitly publish it.
+app.get('/api/admin/portfolio', requireAdmin, async (_req, res) => {
+  const { data, error } = await supabaseAdmin
+    .from('portfolio_content')
+    .select('draft, published, updated_at, published_at')
+    .eq('id', PORTFOLIO_ID)
+    .maybeSingle();
+  if (error) reportDatabaseError('loading admin portfolio', error);
+  res.json({
+    draft: normalisePortfolio(data?.draft && Object.keys(data.draft).length ? data.draft : DEFAULT_PORTFOLIO),
+    published: normalisePortfolio(data?.published && Object.keys(data.published).length ? data.published : DEFAULT_PORTFOLIO),
+    updatedAt: data?.updated_at || null,
+    publishedAt: data?.published_at || null,
+  });
+});
+
+app.put('/api/admin/portfolio', requireAdmin, async (req, res) => {
+  const draft = normalisePortfolio(req.body?.draft || req.body);
+  const { data: existing } = await supabaseAdmin
+    .from('portfolio_content')
+    .select('published, published_at')
+    .eq('id', PORTFOLIO_ID)
+    .maybeSingle();
+  const payload = {
+    id: PORTFOLIO_ID,
+    draft,
+    published: existing?.published && Object.keys(existing.published).length ? existing.published : normalisePortfolio(DEFAULT_PORTFOLIO),
+    published_at: existing?.published_at || null,
+    updated_by: req.user.id,
+    updated_at: new Date().toISOString(),
+  };
+  const { error } = await supabaseAdmin.from('portfolio_content').upsert(payload, { onConflict: 'id' });
+  if (error) {
+    reportDatabaseError('saving portfolio draft', error);
+    return res.status(500).json({ error: 'Could not save the portfolio draft. Run the portfolio database migration first.' });
+  }
+  await logAudit(req.user.id, 'Saved portfolio draft', PORTFOLIO_ID);
+  res.json({ draft, published: normalisePortfolio(payload.published), updatedAt: payload.updated_at, publishedAt: payload.published_at });
+});
+
+app.post('/api/admin/portfolio/publish', requireAdmin, async (req, res) => {
+  const { data: existing, error: readError } = await supabaseAdmin
+    .from('portfolio_content')
+    .select('draft, published')
+    .eq('id', PORTFOLIO_ID)
+    .maybeSingle();
+  if (readError) reportDatabaseError('loading portfolio before publish', readError);
+  const draft = normalisePortfolio(existing?.draft && Object.keys(existing.draft).length ? existing.draft : DEFAULT_PORTFOLIO);
+  const publishedAt = new Date().toISOString();
+  const { error } = await supabaseAdmin.from('portfolio_content').upsert({
+    id: PORTFOLIO_ID,
+    draft,
+    published: draft,
+    published_at: publishedAt,
+    updated_by: req.user.id,
+    updated_at: publishedAt,
+  }, { onConflict: 'id' });
+  if (error) {
+    reportDatabaseError('publishing portfolio', error);
+    return res.status(500).json({ error: 'Could not publish the portfolio. Run the portfolio database migration first.' });
+  }
+  await logAudit(req.user.id, 'Published portfolio updates', PORTFOLIO_ID);
+  res.json({ portfolio: draft, publishedAt });
 });
 
 // Paintings — list all
