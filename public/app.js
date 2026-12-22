@@ -411,6 +411,7 @@ function portfolioGalleryItems() {
         image,
         position: project.position || '50% 50%',
         featured: Boolean(project.featured) && index === 0,
+        featuredOrder: Number.isFinite(Number(project.featuredOrder)) ? Number(project.featuredOrder) : 999,
       }));
     });
 }
@@ -436,7 +437,7 @@ function renderPortfolioContent(portfolio) {
 
   const grid = $('.portfolio-grid');
   if (grid) {
-    const featured = items.filter(item => item.featured).slice(0, 6);
+    const featured = items.filter(item => item.featured).sort((a, b) => a.featuredOrder - b.featuredOrder).slice(0, 6);
     const highlights = featured.length ? featured : items.slice(0, 6);
     const classes = ['portfolio-feature', 'portfolio-studio', 'portfolio-horses', 'portfolio-portrait', 'portfolio-mural', 'portfolio-detail'];
     grid.innerHTML = highlights.map((item, index) => `<button class="art-tile ${classes[index]}" data-open-gallery><img src="${escapeAttribute(item.image)}" ${imageStyle(item.position)} loading="lazy" decoding="async" alt="${escapeAttribute(item.title)}" /><span><small>${escapeHtml(item.category)}</small><strong>${escapeHtml(item.title)}</strong><i>↗</i></span></button>`).join('');
