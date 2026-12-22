@@ -609,6 +609,10 @@ footer {
 .portfolio-intro { max-width: 445px; margin: 25px 0 0; color: var(--muted); font-size: 17px; line-height: 1.7; }
 .portfolio-heading-action { display: grid; justify-items: end; gap: 17px; padding-bottom: 4px; }
 .portfolio-count { color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; }
+.portfolio-filters { display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 22px; }
+.portfolio-filter { padding: 10px 15px; border: 1px solid var(--line); border-radius: 999px; background: rgba(255,255,255,.58); color: var(--muted); font-size: 12px; font-weight: 800; letter-spacing: .02em; transition: background .2s, border-color .2s, color .2s, transform .2s; }
+.portfolio-filter:hover { transform: translateY(-1px); border-color: var(--coral); color: var(--coral); }
+.portfolio-filter.active { border-color: var(--navy); background: var(--navy); color: white; }
 .portfolio-grid { display: grid; grid-template-columns: 1.18fr .82fr .82fr; grid-template-rows: 250px 215px 215px; grid-template-areas: "feature studio studio" "feature horses portrait" "mural mural detail"; gap: 14px; }
 .portfolio-grid .art-tile { min-width: 0; border-radius: 4px; box-shadow: 0 16px 30px rgba(21,26,37,.09); background: #192235; isolation: isolate; transition: transform .3s, box-shadow .3s; }
 .portfolio-grid .art-tile::after { inset: 42% 0 0; background: linear-gradient(transparent 0%, rgba(9,18,33,.82) 100%); }
@@ -632,6 +636,9 @@ footer {
   .portfolio-heading h2 { font-size: 56px; }
   .portfolio-intro { max-width: 390px; margin-top: 21px; font-size: 15px; }
   .portfolio-heading-action { display: flex; align-items: center; justify-content: space-between; margin-top: 25px; padding: 0; }
+  .portfolio-filters { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 5px; margin-bottom: 15px; scrollbar-width: none; }
+  .portfolio-filters::-webkit-scrollbar { display: none; }
+  .portfolio-filter { flex: 0 0 auto; padding: 9px 13px; }
   .portfolio-grid { grid-template-columns: 1fr 1fr; grid-template-rows: 230px 160px 160px; grid-template-areas: "feature feature" "studio horses" "portrait detail"; gap: 9px; }
   .portfolio-mural { display: none; }
   .portfolio-grid .art-tile span { left: 12px; right: 12px; bottom: 11px; }

@@ -12,14 +12,28 @@ const state = {
 };
 
 const galleryItems = [
-  { title: 'Portrait in Progress', label: 'Portrait work · Studio visit', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.51 PM (1).webp', position: '50% 50%' },
-  { title: 'Seven Running Horses', label: 'Large-scale painting · In the studio', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.51 PM.webp', position: '50% 50%' },
-  { title: 'Mountain Lake Mural', label: 'Mural art · Interior commission', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.52 PM (1).webp', position: '50% 50%' },
-  { title: 'Portrait Commission', label: 'Portrait work · Original painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.52 PM.webp', position: '50% 50%' },
-  { title: 'Mountain Lake Mural — Detail', label: 'Mural art · Landscape scene', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.52 PM (2).webp', position: '50% 50%' },
-  { title: 'Mural Detail', label: 'Decorative painting · Interior art', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.53 PM (1).webp', position: '50% 50%' },
-  { title: 'Golden Courtyard Mural', label: 'Mural art · Decorative commission', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.53 PM (2).webp', position: '50% 50%' },
-  { title: 'Mountain Lake — Studio View', label: 'Mural art · Studio portfolio', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.53 PM.webp', position: '50% 50%' }
+  { title: 'Portrait in Progress', label: 'Portrait work · Studio visit', category: 'Painting Classes', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.51 PM (1).webp', position: '50% 50%' },
+  { title: 'Seven Running Horses', label: 'Large-scale painting · In the studio', category: 'Studio & Canvas', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.51 PM.webp', position: '50% 50%' },
+  { title: 'Mountain Lake Mural', label: 'Mural art · Interior commission', category: 'Wall & Mural Painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.52 PM (1).webp', position: '50% 50%' },
+  { title: 'Portrait Commission', label: 'Portrait work · Original painting', category: 'Portraits', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.52 PM.webp', position: '50% 50%' },
+  { title: 'Mountain Lake Mural — Detail', label: 'Mural art · Landscape scene', category: 'Wall & Mural Painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.52 PM (2).webp', position: '50% 50%' },
+  { title: 'Mural Detail', label: 'Decorative painting · Interior art', category: 'Wall & Mural Painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.53 PM (1).webp', position: '50% 50%' },
+  { title: 'Golden Courtyard Mural', label: 'Mural art · Decorative commission', category: 'Wall & Mural Painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.53 PM (2).webp', position: '50% 50%' },
+  { title: 'Mountain Lake — Studio View', label: 'Mural art · Studio portfolio', category: 'Wall & Mural Painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.18.53 PM.webp', position: '50% 50%' },
+  { title: 'Underwater Wall Mural', label: 'Wall painting · Public space', category: 'Wall & Mural Painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.29.01 PM.webp', position: '50% 50%' },
+  { title: 'Large-Scale Installation', label: 'Wall painting · Site work', category: 'Wall & Mural Painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.29.04 PM (1).webp', position: '50% 50%' },
+  { title: 'Folk Music Wall Mural', label: 'Wall painting · Cultural scene', category: 'Wall & Mural Painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.29.04 PM (2).webp', position: '50% 50%' },
+  { title: 'Colourful Door Mural', label: 'Wall painting · Decorative commission', category: 'Wall & Mural Painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.29.04 PM.webp', position: '50% 50%' },
+  { title: 'Portrait Painting in Studio', label: 'Portrait work · In progress', category: 'Portraits', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.29.05 PM (1).webp', position: '50% 50%' },
+  { title: 'Portrait Study', label: 'Portrait work · Studio visit', category: 'Portraits', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.29.05 PM (2).webp', position: '50% 50%' },
+  { title: 'Lotus Wall Mural', label: 'Wall painting · Nature scene', category: 'Wall & Mural Painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.29.05 PM.webp', position: '50% 50%' },
+  { title: 'Horse Painting in Studio', label: 'Canvas work · In progress', category: 'Studio & Canvas', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.29.06 PM (1).webp', position: '50% 50%' },
+  { title: 'Temple Painting in Studio', label: 'Canvas work · In progress', category: 'Studio & Canvas', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.29.06 PM (2).webp', position: '50% 50%' },
+  { title: 'Decorative Wall & Rangoli', label: 'Wall painting · Decorative work', category: 'Wall & Mural Painting', image: '/Portfolio/WhatsApp Image 2026-12-21 at 1.29.06 PM.webp', position: '50% 50%' },
+  { title: 'Gallery Visit', label: 'Exhibition & events · Art community', category: 'Exhibitions & Events', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.52.15 AM.webp', position: '50% 50%' },
+  { title: 'Art in the Community', label: 'Exhibition & events · Studio story', category: 'Exhibitions & Events', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.52.16 AM.webp', position: '50% 50%' },
+  { title: 'Young Artists Workshop', label: 'Classes & workshops · Learning together', category: 'Classes & Workshops', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.54.01 AM.webp', position: '50% 50%' },
+  { title: 'Painting Class in Session', label: 'Classes & workshops · Hands-on learning', category: 'Classes & Workshops', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.54.32 AM.webp', position: '50% 50%' }
 ];
 
 const serviceProfiles = {
@@ -364,8 +378,12 @@ function changeViewer(step) {
 }
 
 
-function showGallery() {
-  $('.full-gallery').innerHTML = galleryItems.map((item) => `
+function showGallery(category = 'All work') {
+  const items = category === 'All work' ? galleryItems : galleryItems.filter(item => item.category === category);
+  $$('.portfolio-filter').forEach(button => button.classList.toggle('active', button.dataset.portfolioFilter === category));
+  const heading = $('#gallery-category');
+  if (heading) heading.textContent = category === 'All work' ? 'Every artwork has a story.' : `${category}.`;
+  $('.full-gallery').innerHTML = items.map((item) => `
     <article class="gallery-card"><img src="${item.image}" ${imageStyle(item.position)} alt="${escapeAttribute(item.title)}" loading="lazy" decoding="async" /><p>${escapeHtml(item.title)}<br /><small>${escapeHtml(item.label)}</small></p></article>`).join('');
   openModal('gallery-modal');
 }
@@ -905,6 +923,12 @@ function bindEvents() {
     if (viewerThumb) { state.viewer.index = Number(viewerThumb.dataset.viewerThumb) || 0; renderImageViewer(); return; }
     if (event.target.closest('[data-viewer-prev]')) { changeViewer(-1); return; }
     if (event.target.closest('[data-viewer-next]')) { changeViewer(1); return; }
+    const portfolioFilter = event.target.closest('[data-portfolio-filter]');
+    if (portfolioFilter) {
+      $$('.portfolio-filter').forEach(button => button.classList.toggle('active', button === portfolioFilter));
+      showGallery(portfolioFilter.dataset.portfolioFilter);
+      return;
+    }
     const detail = event.target.closest('[data-product-detail]');
     if (detail) { openImageViewer(detail.dataset.productDetail, 0); return; }
     const remove = event.target.closest('[data-remove-cart]');
