@@ -9,7 +9,10 @@ const state = {
   selectedService: null,
   dashboardTab: 'overview',
   filters: { search: '', medium: '', price: '' },
-  viewer: { paintingId: '', index: 0 }
+  viewer: { paintingId: '', index: 0 },
+  portfolioViewer: null,
+  portfolioHighlights: [],
+  portfolioLayoutFrame: 0
 };
 
 const galleryItems = [
@@ -220,6 +223,7 @@ function openModal(id) {
 
 function closeModals() {
   $$('.modal.show').forEach((modal) => { modal.classList.remove('show'); modal.setAttribute('aria-hidden', 'true'); });
+  state.portfolioViewer = null;
   if (!$('.cart-drawer').classList.contains('open')) document.body.classList.remove('modal-open');
 }
 
@@ -368,6 +372,7 @@ function renderImageViewer() {
   const image = images[state.viewer.index];
   $('.viewer-image').src = image;
   $('.viewer-image').alt = painting.title;
+  $('.viewer-image').style.objectPosition = painting.position || '50% 50%';
   $('.viewer-title').textContent = painting.title;
   $('.viewer-counter').textContent = images.length > 1 ? `${state.viewer.index + 1} / ${images.length}` : 'Original artwork';
   $('.viewer-thumbnails').innerHTML = images.length > 1
@@ -376,7 +381,31 @@ function renderImageViewer() {
   $$('[data-viewer-prev], [data-viewer-next]').forEach((button) => { button.disabled = images.length < 2; });
 }
 
+function renderPortfolioViewer() {
+  const project = state.portfolioViewer;
+  if (!project) return;
+  const images = project.images?.length ? project.images : [project.image];
+  if (!images.length) return;
+  state.portfolioViewer.index = Math.max(0, Math.min(state.portfolioViewer.index, images.length - 1));
+  $('.viewer-image').src = images[state.portfolioViewer.index];
+  $('.viewer-image').alt = project.title;
+  $('.viewer-image').style.objectPosition = project.position || '50% 50%';
+  $('.viewer-title').textContent = project.title;
+  $('.viewer-counter').textContent = images.length > 1 ? `${state.portfolioViewer.index + 1} / ${images.length}` : 'Portfolio artwork';
+  $('.viewer-thumbnails').innerHTML = images.length > 1
+    ? images.map((image, index) => `<button type="button" class="viewer-thumbnail${index === state.portfolioViewer.index ? ' active' : ''}" data-viewer-thumb="${index}" aria-label="View image ${index + 1}"><img src="${escapeAttribute(image)}" alt="" /></button>`).join('')
+    : '';
+  $$('[data-viewer-prev], [data-viewer-next]').forEach((button) => { button.disabled = images.length < 2; });
+}
+
+function openPortfolioViewer(project) {
+  state.portfolioViewer = { ...project, index: 0 };
+  renderPortfolioViewer();
+  openModal('image-viewer-modal');
+}
+
 function openImageViewer(id, index = 0) {
+  state.portfolioViewer = null;
   state.viewer = { paintingId: id, index: Number(index) || 0 };
   renderImageViewer();
   openModal('image-viewer-modal');
@@ -395,6 +424,16 @@ function changeViewer(step) {
   renderImageViewer();
 }
 
+function changeActiveViewer(step) {
+  if (state.portfolioViewer) {
+    const images = state.portfolioViewer.images?.length ? state.portfolioViewer.images : [state.portfolioViewer.image];
+    if (images.length < 2) return;
+    state.portfolioViewer.index = (state.portfolioViewer.index + step + images.length) % images.length;
+    renderPortfolioViewer();
+    return;
+  }
+  changeViewer(step);
+}
 
 function portfolioGalleryItems() {
   const projects = state.portfolio?.projects;
@@ -409,12 +448,23 @@ function portfolioGalleryItems() {
         label: [project.category, project.description].filter(Boolean).join(' · '),
         category: project.category || 'Other work',
         image,
+        images,
         position: project.position || '50% 50%',
         featured: Boolean(project.featured) && index === 0,
         featuredOrder: Number.isFinite(Number(project.featuredOrder)) ? Number(project.featuredOrder) : 999,
       }));
     });
 }
+
+const PORTFOLIO_CATEGORY_LABELS = {
+    'Idol Painting': 'Idol Painting',
+    Portraits: 'Portraits',
+    'Wall & Mural Painting': 'Wall Murals',
+    'Studio & Canvas': 'Studio & Canvas',
+    'Exhibitions & Events': 'Exhibitions',
+    'Sketches & Studies': 'Sketches',
+    'Classes & Workshops': 'Workshops',
+};
 
 function renderPortfolioContent(portfolio) {
   if (!portfolio || !Array.isArray(portfolio.projects)) return;
@@ -428,20 +478,74 @@ function renderPortfolioContent(portfolio) {
 
   const filterWrap = $('.portfolio-filters');
   if (filterWrap) {
-    const categories = [...new Set(items.map(item => item.category).filter(Boolean))];
+    const categoryOrder = Object.keys(PORTFOLIO_CATEGORY_LABELS);
+    const categories = categoryOrder.filter(category => items.some(item => item.category === category));
     filterWrap.innerHTML = [
-      '<button class="portfolio-filter active" type="button" data-portfolio-filter="All work">All work</button>',
-      ...categories.map(category => `<button class="portfolio-filter" type="button" data-portfolio-filter="${escapeAttribute(category)}">${escapeHtml(category)}</button>`),
+      '<button class="portfolio-filter active" type="button" data-portfolio-filter="All work" aria-pressed="true">All Works</button>',
+      ...categories.map(category => `<button class="portfolio-filter" type="button" data-portfolio-filter="${escapeAttribute(category)}" aria-pressed="false">${escapeHtml(PORTFOLIO_CATEGORY_LABELS[category])}</button>`),
     ].join('');
   }
 
+  renderPortfolioHighlights();
+}
+
+function renderPortfolioHighlights(category = 'All work') {
   const grid = $('.portfolio-grid');
   if (grid) {
-    const featured = items.filter(item => item.featured).sort((a, b) => a.featuredOrder - b.featuredOrder).slice(0, 6);
-    const highlights = featured.length ? featured : items.slice(0, 6);
-    const classes = ['portfolio-feature', 'portfolio-studio', 'portfolio-horses', 'portfolio-portrait', 'portfolio-mural', 'portfolio-detail'];
-    grid.innerHTML = highlights.map((item, index) => `<button class="art-tile ${classes[index]}" data-open-gallery><img src="${escapeAttribute(item.image)}" ${imageStyle(item.position)} loading="lazy" decoding="async" alt="${escapeAttribute(item.title)}" /><span><small>${escapeHtml(item.category)}</small><strong>${escapeHtml(item.title)}</strong><i>↗</i></span></button>`).join('');
+    const items = portfolioGalleryItems().filter(item => !/ — View \d+$/.test(item.title));
+    const filtered = category === 'All work' ? items : items.filter(item => item.category === category);
+    const featured = filtered.filter(item => item.featured).sort((a, b) => a.featuredOrder - b.featuredOrder);
+    const highlights = [...featured, ...filtered.filter(item => !item.featured)].slice(0, 13);
+    state.portfolioHighlights = highlights;
+    grid.innerHTML = highlights.map((item, index) => `<button class="art-tile" type="button" data-portfolio-view="${index}" aria-label="View ${escapeAttribute(item.title)}"><img class="art-tile-image" src="${escapeAttribute(item.image)}" ${imageStyle(item.position)} loading="eager" decoding="async" alt="${escapeAttribute(item.title)}" /><span><small>${escapeHtml(PORTFOLIO_CATEGORY_LABELS[item.category] || item.category)}</small><strong>${escapeHtml(item.title)}</strong><i>→</i></span></button>`).join('');
+    const images = [...grid.querySelectorAll('.art-tile-image')];
+    images.forEach(image => {
+      image.addEventListener('load', layoutPortfolioMasonry, { once: true });
+      image.addEventListener('error', layoutPortfolioMasonry, { once: true });
+    });
+    layoutPortfolioMasonry();
+    grid.classList.toggle('portfolio-grid-filtered', category !== 'All work');
   }
+}
+
+function layoutPortfolioMasonry() {
+  const grid = $('.portfolio-grid');
+  if (!grid) return;
+  const cards = [...grid.querySelectorAll('.art-tile')]
+    .sort((a, b) => Number(a.dataset.portfolioView) - Number(b.dataset.portfolioView));
+  if (!cards.length) return;
+  const images = cards.map(card => card.querySelector('.art-tile-image'));
+  if (images.some(image => !image.complete)) return;
+
+  const columnCount = Math.min(window.matchMedia('(max-width: 780px)').matches ? 2 : 3, cards.length);
+  const gap = 10;
+  const columnWidth = (grid.clientWidth - gap * (columnCount - 1)) / columnCount;
+  const columnHeights = Array(columnCount).fill(0);
+  const columns = Array.from({ length: columnCount }, () => []);
+  const heightFor = image => image.naturalWidth && image.naturalHeight
+    ? columnWidth * image.naturalHeight / image.naturalWidth + 2
+    : columnWidth * .75;
+
+  cards.slice(0, columnCount).forEach((card, index) => {
+    columns[index].push(card);
+    columnHeights[index] += heightFor(card.querySelector('.art-tile-image')) + gap;
+  });
+  const remainingCards = cards.slice(columnCount).sort((a, b) =>
+    heightFor(b.querySelector('.art-tile-image')) - heightFor(a.querySelector('.art-tile-image'))
+  );
+  remainingCards.forEach(card => {
+    const column = columnHeights.indexOf(Math.min(...columnHeights));
+    columns[column].push(card);
+    columnHeights[column] += heightFor(card.querySelector('.art-tile-image')) + gap;
+  });
+
+  grid.style.gridTemplateColumns = `repeat(${columnCount}, minmax(0, 1fr))`;
+  grid.replaceChildren(...columns.map(cardsInColumn => {
+    const column = document.createElement('div');
+    column.className = 'portfolio-column';
+    column.append(...cardsInColumn);
+    return column;
+  }));
 }
 
 async function loadPortfolio() {
@@ -991,16 +1095,35 @@ function bindEvents() {
   document.addEventListener('click', async (event) => {
     const add = event.target.closest('[data-add-cart]');
     if (add) { addToCart(add.dataset.addCart); return; }
+    const portfolioView = event.target.closest('[data-portfolio-view]');
+    if (portfolioView) {
+      const project = state.portfolioHighlights[Number(portfolioView.dataset.portfolioView)];
+      if (project) openPortfolioViewer(project);
+      return;
+    }
     const openImage = event.target.closest('[data-open-image-viewer]');
     if (openImage) { openImageViewer(openImage.dataset.openImageViewer, openImage.dataset.imageIndex); return; }
     const viewerThumb = event.target.closest('[data-viewer-thumb]');
-    if (viewerThumb) { state.viewer.index = Number(viewerThumb.dataset.viewerThumb) || 0; renderImageViewer(); return; }
-    if (event.target.closest('[data-viewer-prev]')) { changeViewer(-1); return; }
-    if (event.target.closest('[data-viewer-next]')) { changeViewer(1); return; }
+    if (viewerThumb) {
+      if (state.portfolioViewer) {
+        state.portfolioViewer.index = Number(viewerThumb.dataset.viewerThumb) || 0;
+        renderPortfolioViewer();
+      } else {
+        state.viewer.index = Number(viewerThumb.dataset.viewerThumb) || 0;
+        renderImageViewer();
+      }
+      return;
+    }
+    if (event.target.closest('[data-viewer-prev]')) { changeActiveViewer(-1); return; }
+    if (event.target.closest('[data-viewer-next]')) { changeActiveViewer(1); return; }
     const portfolioFilter = event.target.closest('[data-portfolio-filter]');
     if (portfolioFilter) {
-      $$('.portfolio-filter').forEach(button => button.classList.toggle('active', button === portfolioFilter));
-      showGallery(portfolioFilter.dataset.portfolioFilter);
+      $$('.portfolio-filter').forEach(button => {
+        const active = button === portfolioFilter;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
+      });
+      renderPortfolioHighlights(portfolioFilter.dataset.portfolioFilter);
       return;
     }
     const detail = event.target.closest('[data-product-detail]');
@@ -1074,12 +1197,16 @@ function bindEvents() {
   $('[data-toggle-menu]').addEventListener('click', () => $('.primary-nav').classList.toggle('open'));
   $$('.primary-nav a').forEach((link) => link.addEventListener('click', () => $('.primary-nav').classList.remove('open')));
   window.addEventListener('scroll', () => $('.site-header').classList.toggle('scrolled', window.scrollY > 6), { passive: true });
+  window.addEventListener('resize', () => {
+    cancelAnimationFrame(state.portfolioLayoutFrame);
+    state.portfolioLayoutFrame = requestAnimationFrame(layoutPortfolioMasonry);
+  }, { passive: true });
   window.addEventListener('hashchange', () => { if (location.hash === '#dashboard' || location.hash === '#account' || location.hash.startsWith('#account-')) { if (location.hash === '#dashboard' || location.hash === '#account') renderDashboard(); } else if (!$('#dashboard').hidden) leaveDashboard(); });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') { closeModals(); closeCart(); return; }
     if (!$('.image-viewer-modal.show')) return;
-    if (event.key === 'ArrowLeft') { event.preventDefault(); changeViewer(-1); }
-    if (event.key === 'ArrowRight') { event.preventDefault(); changeViewer(1); }
+    if (event.key === 'ArrowLeft') { event.preventDefault(); changeActiveViewer(-1); }
+    if (event.key === 'ArrowRight') { event.preventDefault(); changeActiveViewer(1); }
   });
 }
 
@@ -1134,6 +1261,7 @@ function initScrollSpy() {
 
 async function init() {
   $('#year').textContent = new Date().getFullYear();
+  renderPortfolioHighlights();
   await restoreOAuthSession();
   bindEvents();
   initReveal();
