@@ -45,9 +45,14 @@ const galleryItems = [
   { title: 'Excavator Drawing', label: 'Pencil sketch · Equipment study', category: 'Sketches & Studies', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.03.04 PM (1).webp', position: '50% 50%' },
   { title: 'Dump Truck Drawing', label: 'Pencil sketch · Equipment study', category: 'Sketches & Studies', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.03.04 PM (2).webp', position: '50% 50%' },
   { title: 'Road Roller — Work in Progress', label: 'Pencil sketch · Studio study', category: 'Sketches & Studies', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.03.04 PM.webp', position: '50% 50%' },
-  { title: 'Gallery Portraits', label: 'Exhibition & events · Gallery moment', category: 'Exhibitions & Events', image: '/Portfolio/Guru.webp', position: '50% 50%' },
+  { title: 'With Our Guru & Mentor', label: 'Exhibition & events · With our teacher', category: 'Exhibitions & Events', image: '/Portfolio/Guru.webp', position: '50% 50%' },
   { title: 'Award Presentation', label: 'Exhibition & events · Community showcase', category: 'Exhibitions & Events', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.14.26 PM.webp', position: '50% 50%' },
-  { title: 'Art Community Outing', label: 'Exhibition & events · Studio community', category: 'Exhibitions & Events', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.17.14 PM.webp', position: '50% 50%' }
+  { title: 'Artist Outing', label: 'Exhibition & events · Studio community', category: 'Exhibitions & Events', image: '/Portfolio/WhatsApp Image 2026-12-22 at 8.17.14 PM.webp', position: '50% 50%' },
+  { title: 'Ganpati & Idol Painting', label: 'Idol painting · Detailed festival artwork', category: 'Idol Painting', image: '/Portfolio/Ganpati aakhni/WhatsApp Image 2026-12-22 at 8.27.30 PM.webp', position: '50% 50%' },
+  { title: 'Ganpati & Idol Painting — Detail 2', label: 'Idol painting · Detailed festival artwork', category: 'Idol Painting', image: '/Portfolio/Ganpati aakhni/WhatsApp Image 2026-12-22 at 8.27.26 PM.webp', position: '50% 50%' },
+  { title: 'Ganpati & Idol Painting — Detail 3', label: 'Idol painting · Detailed festival artwork', category: 'Idol Painting', image: '/Portfolio/Ganpati aakhni/WhatsApp Image 2026-12-22 at 8.27.28 PM (1).webp', position: '50% 50%' },
+  { title: 'Ganpati & Idol Painting — Detail 4', label: 'Idol painting · Detailed festival artwork', category: 'Idol Painting', image: '/Portfolio/Ganpati aakhni/WhatsApp Image 2026-12-22 at 8.27.28 PM.webp', position: '50% 50%' },
+  { title: 'Ganpati & Idol Painting — Detail 5', label: 'Idol painting · Detailed festival artwork', category: 'Idol Painting', image: '/Portfolio/Ganpati aakhni/WhatsApp Image 2026-12-22 at 8.27.29 PM.webp', position: '50% 50%' }
 ];
 
 const serviceProfiles = {
@@ -398,13 +403,17 @@ function portfolioGalleryItems() {
   return projects
     .filter(project => project.visible !== false)
     .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0))
-    .map(project => ({
-      title: project.title || 'Untitled project',
-      label: [project.category, project.description].filter(Boolean).join(' · '),
-      category: project.category || 'Other work',
-      image: project.image || project.images?.[0] || '/assets/portfolio-artwork.webp',
-      position: project.position || '50% 50%',
-    }));
+    .flatMap(project => {
+      const images = [...new Set([project.image, ...(Array.isArray(project.images) ? project.images : [])].filter(Boolean))];
+      return (images.length ? images : ['/assets/portfolio-artwork.webp']).map((image, index) => ({
+        title: index ? `${project.title || 'Untitled project'} — View ${index + 1}` : (project.title || 'Untitled project'),
+        label: [project.category, project.description].filter(Boolean).join(' · '),
+        category: project.category || 'Other work',
+        image,
+        position: project.position || '50% 50%',
+        featured: Boolean(project.featured) && index === 0,
+      }));
+    });
 }
 
 function renderPortfolioContent(portfolio) {
@@ -412,7 +421,10 @@ function renderPortfolioContent(portfolio) {
   state.portfolio = portfolio;
   const items = portfolioGalleryItems();
   const count = $('.portfolio-count');
-  if (count) count.textContent = `${items.length} works · Studio archive`;
+  if (count) {
+    const visibleProjects = portfolio.projects.filter(project => project.visible !== false).length;
+    count.textContent = `${visibleProjects} works · Studio archive`;
+  }
 
   const filterWrap = $('.portfolio-filters');
   if (filterWrap) {
@@ -425,9 +437,10 @@ function renderPortfolioContent(portfolio) {
 
   const grid = $('.portfolio-grid');
   if (grid) {
-    const featured = items.filter((item, index) => portfolio.projects.find(project => project.title === item.title)?.featured || index < 6).slice(0, 6);
+    const featured = items.filter(item => item.featured).slice(0, 6);
+    const highlights = featured.length ? featured : items.slice(0, 6);
     const classes = ['portfolio-feature', 'portfolio-studio', 'portfolio-horses', 'portfolio-portrait', 'portfolio-mural', 'portfolio-detail'];
-    grid.innerHTML = featured.map((item, index) => `<button class="art-tile ${classes[index]}" data-open-gallery><img src="${escapeAttribute(item.image)}" ${imageStyle(item.position)} loading="lazy" decoding="async" alt="${escapeAttribute(item.title)}" /><span><small>${escapeHtml(item.category)}</small><strong>${escapeHtml(item.title)}</strong><i>↗</i></span></button>`).join('');
+    grid.innerHTML = highlights.map((item, index) => `<button class="art-tile ${classes[index]}" data-open-gallery><img src="${escapeAttribute(item.image)}" ${imageStyle(item.position)} loading="lazy" decoding="async" alt="${escapeAttribute(item.title)}" /><span><small>${escapeHtml(item.category)}</small><strong>${escapeHtml(item.title)}</strong><i>↗</i></span></button>`).join('');
   }
 }
 
